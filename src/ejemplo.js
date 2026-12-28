@@ -1,0 +1,202 @@
+// Datos inventados para mostrar la app. Solo se usa en la base de prueba.
+import * as M from './modelo.js'
+import { D, HOY, mas, dias, norm, PUESTOS } from './util.js'
+
+const USUARIOS = [
+  ['Martín', 'Quiroga', 'martin', true, ['0M']],
+  ['Carolina', 'Ferreyra', 'carolina', false, ['0F', '2F']],
+  ['Pablo', 'Ibarra', 'pablo', false, ['1F', '1M', '3M']],
+  ['Sofía', 'Medina', 'sofia', false, ['3F', '2M']],
+]
+const F = [
+  'Agustina',
+  'Camila',
+  'Lucía',
+  'Martina',
+  'Julieta',
+  'Valentina',
+  'Rocío',
+  'Milagros',
+  'Florencia',
+  'Abril',
+  'Sol',
+  'Brenda',
+  'Micaela',
+  'Delfina',
+  'Candela',
+  'Antonella',
+]
+const V = [
+  'Tomás',
+  'Lautaro',
+  'Joaquín',
+  'Facundo',
+  'Matías',
+  'Franco',
+  'Nicolás',
+  'Bruno',
+  'Ezequiel',
+  'Thiago',
+  'Ramiro',
+  'Iván',
+  'Gonzalo',
+  'Federico',
+  'Santiago',
+  'Lucas',
+]
+const AP = [
+  'Acosta',
+  'Barrios',
+  'Cabrera',
+  'Domínguez',
+  'Escobar',
+  'Figueroa',
+  'Godoy',
+  'Herrera',
+  'Insaurralde',
+  'Juárez',
+  'Ledesma',
+  'Maidana',
+  'Navarro',
+  'Ojeda',
+  'Paredes',
+  'Quinteros',
+  'Ríos',
+  'Sosa',
+  'Toledo',
+  'Vallejos',
+  'Zárate',
+  'Bustos',
+  'Correa',
+  'Duarte',
+  'Farías',
+  'Gauna',
+  'Leiva',
+  'Molina',
+  'Peralta',
+  'Roldán',
+]
+
+export async function cargarEjemplo(clave, contar) {
+  let x = 20270
+  const r = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648
+  const el = (a) => a[Math.floor(r() * a.length)]
+  const hoy = HOY()
+  const ini = mas(hoy, -112)
+  const dw = D(hoy).getDay()
+  const id = {}
+  const ops = []
+  const equipos = []
+
+  ;['Mayores A', 'Mayores B', 'Juniors', 'Juveniles'].forEach((cat, i) =>
+    ['F', 'M'].forEach((rama, k) => {
+      const e = (id[i + rama] = M.nuevoId())
+      const b = k ? [dw + 1, dw + 3, dw + 5] : [dw, dw + 2, dw + 4]
+      const h = ['19:00', '20:30', '21:00', '18:00'][equipos.length % 4]
+      const hor = b.map((d, j) => ({ d: d % 7, h, p: j !== 2, g: j !== 1, desde: ini, hasta: mas(hoy, 90) }))
+      equipos.push({ id: e, cat, rama, hor })
+      ops.push(['set', 'equipos/' + e, { cat, rama, arch: false, hor }])
+    }),
+  )
+
+  const jug = []
+  const usados = new Set()
+  for (const e of equipos) {
+    const cant = 13 + Math.floor(r() * 3)
+    const nums = [1, 2, 3, 5, 7, 8, 9, 10, 11, 13, 14, 17, 19, 21, 22, 25].sort(() => r() - 0.5)
+    for (let i = 0; i < cant; i++) {
+      let n, a
+      do {
+        n = el(e.rama === 'F' ? F : V)
+        a = el(AP)
+      } while (usados.has(n + a))
+      usados.add(n + a)
+      const k = jug.length + 1
+      jug.push({
+        id: M.nuevoId(),
+        ficha: {
+          dni: String(99100000 + k * 137),
+          n,
+          a,
+          mail: r() < 0.7 ? norm(n + '.' + a) + '@example.com' : '',
+          tel: r() < 0.75 ? '11 5555-0' + (100 + k) : '',
+          tut: e.cat === 'Juveniles' ? 'Familia ' + a : '',
+        },
+        en: {
+          [e.id]: {
+            num: i === 5 ? '' : String(nums[i]),
+            pos: i === 5 ? '' : i < 2 ? PUESTOS[0] : el(PUESTOS.slice(1)),
+            alta: i === cant - 1 ? mas(hoy, -45) : ini,
+            baja: i === cant - 2 && k % 3 === 0 ? mas(hoy, -30) : '',
+          },
+        },
+        q: i === 3 ? 0.38 : 0.6 + r() * 0.38,
+      })
+    }
+  }
+  // Algunos juegan en dos equipos.
+  for (const [de, a] of [
+    ['2F', '1F'],
+    ['2M', '1M'],
+    ['3F', '2F'],
+    ['2F', '0F'],
+  ])
+    jug
+      .filter((j) => j.en[id[de]] && Object.keys(j.en).length === 1 && !j.en[id[de]].baja)
+      .slice(1, 3)
+      .forEach((j, i) => (j.en[id[a]] = { num: String(31 + i), pos: j.en[id[de]].pos, alta: mas(hoy, -80), baja: '' }))
+  for (const j of jug) {
+    const eqs = Object.keys(j.en)
+    ops.push(['set', 'jugadores/' + j.id, { ...j.ficha, eqs }], ['set', 'dnis/' + j.ficha.dni, { j: j.id }])
+    eqs.forEach((e) => ops.push(['set', `equipos/${e}/plantel/${j.id}`, { ...j.ficha, ...j.en[e], eqs }]))
+  }
+
+  const lista = (e, f, c) => {
+    const l = {}
+    for (const j of jug) {
+      const x = j.en[e]
+      if (x && x.alta <= f && (!x.baja || x.baja > f)) l[j.id] = r() < (c === 'g' ? j.q - 0.05 : j.q) ? 1 : 0
+    }
+    return { e: 'ok', l, m: '', by: 'Entrenador', at: f }
+  }
+  const sesion = (e, f, h, t, tit, act, hacer) => {
+    const d = { f, h, t, tit, act }
+    for (const c of act) d[c] = hacer(c)
+    ops.push(['set', `equipos/${e}/entrenamientos/${f}_${h.replace(':', '')}`, d])
+  }
+  for (const e of equipos)
+    for (let f = ini; f < hoy; f = mas(f, 1))
+      for (const h of e.hor) {
+        if (h.d !== D(f).getDay()) continue
+        const hace = dias(f, hoy)
+        const act = (h.p ? 'p' : '') + (h.g ? 'g' : '')
+        if (r() < 0.05) {
+          const m = el(['Lluvia', 'Cancha ocupada', 'Corte de luz'])
+          sesion(e.id, f, h.h, 'h', '', act, () => ({ e: 'sus', l: {}, m, by: 'Admin', at: f }))
+        } else if (!(hace <= 3 && [id['0F'], id['1M'], id['3F']].includes(e.id)) && r() > 0.03)
+          sesion(e.id, f, h.h, 'h', '', act, (c) => lista(e.id, f, c))
+      }
+  for (const [e, n, tit] of [
+    ['0F', 12, 'Doble turno'],
+    ['0M', 19, 'Jornada especial'],
+    ['3F', 26, 'Entrenamiento extra'],
+  ])
+    sesion(id[e], mas(hoy, -n), '10:00', 'x', tit, 'pg', (c) => lista(id[e], mas(hoy, -n), c))
+
+  contar('Creando los usuarios de ejemplo…')
+  for (const [n, a, u, adm, eqs] of USUARIOS) {
+    const mail = u + '@example.com'
+    let uid
+    try {
+      uid = await M.crearCuentaSola(mail, clave)
+    } catch (err) {
+      if (err.code !== 'auth/email-already-in-use') throw err
+      throw {
+        mensaje: `El usuario ${mail} ya existe en esta base. Borralo desde Firebase (Authentication) y probá otra vez.`,
+      }
+    }
+    ops.push(['set', 'usuarios/' + uid, { n, a, mail, adm, act: true, eqs: eqs.map((k) => id[k]), cambiar: false }])
+  }
+  contar(`Guardando ${ops.length} registros…`)
+  await M.cargarOps(ops)
+}

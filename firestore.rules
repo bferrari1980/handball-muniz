@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // ---------- quién es ----------
+    function yo() {
+      return get(/databases/$(db)/documents/usuarios/$(request.auth.uid)).data;
+    }
+    function activo() {
+      return request.auth != null
+        && exists(/databases/$(db)/documents/usuarios/$(request.auth.uid))
+        && yo().act == true;
+    }
+    function admin() { return activo() && yo().adm == true; }
+    function entrena(equipo) { return activo() && equipo in yo().eqs; }
+    function instalado() { return exists(/databases/$(db)/documents/config/instalacion); }
+
+    // ---------- plazo de 15 días para entrenadores ----------
+    // Vale hasta el final del día 15, hora de Buenos Aires (UTC-3), con la hora del servidor.
+    function enPlazo(f) {
+      return request.time < timestamp.date(int(f[0:4]), int(f[5:7]), int(f[8:10]))
+        + duration.value(16, 'd') + duration.value(3, 'h');
+    }
+
+    // ---------- instalación: solo una vez, para crear el primer admin ----------
+    match /config/instalacion {
+      allow get: if true;
+      allow create: if request.auth != null
+        && getAfter(/databases/$(db)/documents/usuarios/$(request.auth.uid)).data.adm == true;
+    }
+
+    // ---------- usuarios ----------
+    match /usuarios/{uid} {
+      function propio() { return request.auth != null && request.auth.uid == uid; }
+      function valido() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['n', 'a', 'mail', 'adm', 'act', 'eqs', 'cambiar'])
+          && d.n is string && d.a is string && d.mail is string
+          && d.adm is bool && d.act is bool && d.eqs is list;
+      }
+      allow get: if propio() || admin();
+      allow list: if admin();
+      allow create: if valido()
+        && (admin() || (propio() && !instalado()
+          && request.resource.data.adm == true && request.resource.data.act == true));
+      // Un admin no se puede sacar a sí mismo: así siempre queda al menos uno.
+      allow update: if valido() && (
+        (admin() && (!propio() || (request.resource.data.adm == true && request.resource.data.act == true)))
+        || (propio() && activo()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cambiar'])));
+    }
+
+    // ---------- jugadores: ficha única del club ----------
+    match /jugadores/{j} {
+      function suma() { return request.resource.data.eqs.hasAny(yo().eqs); }
+      allow get: if activo();
+      allow list: if admin();
+      allow create: if admin() || (activo() && suma());
+      allow update: if admin() || (activo() && suma()
+        && request.resource.data.eqs.hasAll(resource.data.eqs)
+        && (resource.data.eqs.hasAny(yo().eqs)
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eqs'])));
+    }
+
+    // Un documento por DNI: impide cargar dos veces a la misma persona.
+    match /dnis/{dni} {
+      function ficha(j) { return getAfter(/databases/$(db)/documents/jugadores/$(j)).data; }
+      allow get: if activo();
+      allow list: if admin();
+      allow create: if admin() || (activo() && ficha(request.resource.data.j).dni == dni);
+      allow delete: if admin() || (activo() && ficha(resource.data.j).dni != dni);
+    }
+
+    // ---------- equipos ----------
+    match /equipos/{e} {
+      allow read: if activo();
+      allow create, update: if admin();
+
+      match /plantel/{j} {
+        function cambia() { return request.resource.data.diff(resource.data).affectedKeys(); }
+        allow read: if admin() || entrena(e);
+        allow create: if admin() || entrena(e);
+        // Un jugador en dos equipos: los datos personales se actualizan en los dos.
+        allow update: if admin() || entrena(e)
+          || (activo() && resource.data.eqs.hasAny(yo().eqs)
+            && cambia().hasOnly(['dni', 'n', 'a', 'mail', 'tel', 'tut', 'eqs']))
+          || (activo() && request.resource.data.eqs.hasAny(yo().eqs)
+            && request.resource.data.eqs.hasAll(resource.data.eqs)
+            && cambia().hasOnly(['eqs']));
+      }
+
+      match /entrenamientos/{id} {
+        function valida() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['f', 'h', 't', 'tit', 'act', 'p', 'g'])
+            && d.f is string && d.f.size() == 10 && id[0:10] == d.f
+            && d.t in ['h', 'x'] && d.act in ['p', 'g', 'pg'];
+        }
+        allow read: if admin() || entrena(e);
+        allow create, update: if valida()
+          && (admin() || (entrena(e) && enPlazo(request.resource.data.f)));
+        allow delete: if admin() || (entrena(e) && enPlazo(resource.data.f)
+          && resource.data.t == 'x'
+          && resource.data.get(['p', 'e'], 'sin') != 'ok'
+          && resource.data.get(['g', 'e'], 'sin') != 'ok');
+      }
+    }
+  }
+}
