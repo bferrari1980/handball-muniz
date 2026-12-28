@@ -15,6 +15,7 @@ App web para tomar asistencia a entrenamientos (pelota y gimnasio), con usuarios
 | `src/datos.js` | Conexión con Firebase |
 | `src/modelo.js` | Estructura de la base y operaciones |
 | `src/app.js` | Pantallas |
+| `src/fotos.js` | Recorte de fotos y página pública `/foto` |
 | `src/laminas.js` | Láminas para exportar: calendario del mes y uso de cancha (PDF, PNG y JPG) |
 | `src/ejemplo.js` | Datos inventados, solo para la base de prueba |
 | `docs/bosquejo.md` | Bosquejo funcional original. Algunas decisiones técnicas cambiaron: vale lo que dice este archivo |
@@ -38,6 +39,21 @@ No hay claves secretas: los valores de `src/config.js` son públicos por diseño
 - **Contraseña olvidada:** "Olvidé mi contraseña" en el ingreso, o "Mandar mail para cambiar la clave" en Usuarios.
 - **Alguien se va del club:** Usuarios > Revocar acceso. El corte es inmediato.
 - **Temporada nueva:** en Calendario > Editar días habituales, poner las fechas nuevas de cada equipo.
+
+## Fotos
+
+1. En Jugadores > Pedir fotos, un admin abre la carga y copia el mensaje con el link `/foto`.
+2. Cada jugador (o su madre, padre o tutor) pone DNI, nombre y apellido. Si coinciden con la ficha, sube la foto y deja su autorización.
+3. La foto aparece en Jugadores para aprobar. Recién ahí se ve en las listas.
+4. Al terminar, conviene cerrar la carga.
+
+El link solo dice si los datos coinciden: no muestra datos de nadie. Compara el primer nombre y el primer apellido, sin importar acentos ni mayúsculas. Las fotos se guardan achicadas dentro de Firestore, porque Firebase Storage pide un plan pago.
+
+## Lesiones
+
+Se cargan desde la ficha del jugador. Entre esas fechas las faltas no bajan el porcentaje, y el gimnasio suma si va. Son **datos de salud**: solo los ven los admin y los entrenadores de ese jugador, y no salen en los reportes. En la planilla exportada figuran como "J" (falta justificada), sin detalle.
+
+La Ley 25.326 protege especialmente estos datos: el club tiene que pedir el consentimiento por escrito, de los padres si es menor.
 
 ## Copias de seguridad
 

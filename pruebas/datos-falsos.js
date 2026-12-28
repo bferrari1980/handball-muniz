@@ -71,6 +71,10 @@ const poner = (dar) => {
   f()
   return () => (escuchas = escuchas.filter((x) => x !== f))
 }
+export const listar = async (r) =>
+  [...docs]
+    .filter(([k]) => k.startsWith(r + '/') && !k.slice(r.length + 1).includes('/'))
+    .map(([k, d]) => ({ ...clon(d), id: k.split('/').pop() }))
 export const escucharDoc = (r, fn) =>
   poner(() => {
     const d = docs.get(r)

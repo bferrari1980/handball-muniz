@@ -12,6 +12,14 @@ service cloud.firestore {
     }
     function admin() { return activo() && yo().adm == true; }
     function entrena(equipo) { return activo() && equipo in yo().eqs; }
+    // El jugador está en alguno de los equipos de quien consulta.
+    function mio(j) {
+      return get(/databases/$(db)/documents/jugadores/$(j)).data.eqs.hasAny(yo().eqs);
+    }
+    // Igual, pero contando lo que se guarda en la misma operación.
+    function vaASerMio(j) {
+      return getAfter(/databases/$(db)/documents/jugadores/$(j)).data.eqs.hasAny(yo().eqs);
+    }
     function instalado() { return exists(/databases/$(db)/documents/config/instalacion); }
 
     // ---------- plazo de 15 días para entrenadores ----------
@@ -26,6 +34,22 @@ service cloud.firestore {
       allow get: if true;
       allow create: if request.auth != null
         && getAfter(/databases/$(db)/documents/usuarios/$(request.auth.uid)).data.adm == true;
+    }
+
+    // ---------- fotos: página pública ----------
+    match /config/fotos {
+      allow get: if true;
+      allow create, update: if admin();
+    }
+    // Solo confirma si DNI, apellido y nombre coinciden con alguien. No se puede listar.
+    match /fotolink/{clave} {
+      allow get: if true;
+      allow create, update: if admin() || (activo() && vaASerMio(request.resource.data.j));
+      allow delete: if admin() || (activo() && mio(resource.data.j));
+    }
+    match /fotos/{j} {
+      allow read: if admin() || (activo() && mio(j));
+      allow write: if admin() || (activo() && mio(j));
     }
 
     // ---------- usuarios ----------
@@ -59,6 +83,13 @@ service cloud.firestore {
         && request.resource.data.eqs.hasAll(resource.data.eqs)
         && (resource.data.eqs.hasAny(yo().eqs)
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eqs'])));
+
+      // Datos de salud: solo admin y entrenadores de ese jugador.
+      match /lesiones/{l} {
+        allow read, delete: if admin() || (activo() && mio(j));
+        allow create, update: if (admin() || (activo() && mio(j)))
+          && request.resource.data.keys().hasOnly(['desde', 'hasta', 'obs', 'by', 'at']);
+      }
     }
 
     // Un documento por DNI: impide cargar dos veces a la misma persona.
@@ -82,10 +113,27 @@ service cloud.firestore {
         // Un jugador en dos equipos: los datos personales se actualizan en los dos.
         allow update: if admin() || entrena(e)
           || (activo() && resource.data.eqs.hasAny(yo().eqs)
-            && cambia().hasOnly(['dni', 'n', 'a', 'mail', 'tel', 'tut', 'eqs']))
+            && cambia().hasOnly(['dni', 'n', 'a', 'mail', 'tel', 'tut', 'eqs', 'mini', 'les', 'fl']))
           || (activo() && request.resource.data.eqs.hasAny(yo().eqs)
             && request.resource.data.eqs.hasAll(resource.data.eqs)
             && cambia().hasOnly(['eqs']));
+      }
+
+      // Fotos enviadas desde /foto. Sin sesión solo se puede crear, y una por vez.
+      match /fotos/{j} {
+        function permiso() {
+          return get(/databases/$(db)/documents/fotolink/$(request.resource.data.clave)).data;
+        }
+        allow read: if admin() || entrena(e);
+        allow create: if get(/databases/$(db)/documents/config/fotos).data.abierto == true
+          && request.resource.data.keys().hasOnly(['clave', 'foto', 'mini', 'quien', 'el'])
+          && request.resource.data.foto[0:23] == 'data:image/jpeg;base64,'
+          && request.resource.data.mini[0:23] == 'data:image/jpeg;base64,'
+          && request.resource.data.foto.size() < 150000
+          && request.resource.data.mini.size() < 20000
+          && request.resource.data.quien.size() < 81
+          && permiso().j == j && e in permiso().eqs;
+        allow delete: if admin() || entrena(e) || (activo() && mio(j));
       }
 
       match /entrenamientos/{id} {

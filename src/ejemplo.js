@@ -1,5 +1,6 @@
 // Datos inventados para mostrar la app. Solo se usa en la base de prueba.
 import * as M from './modelo.js'
+import { claveFoto } from './fotos.js'
 import { D, HOY, mas, dias, norm, PUESTOS } from './util.js'
 
 const USUARIOS = [
@@ -77,6 +78,39 @@ const AP = [
   'Roldán',
 ]
 
+// Retrato dibujado, para mostrar cómo se ven las fotos sin usar personas reales.
+function retrato(r) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 96
+  const x = c.getContext('2d')
+  const uno = (l) => l[Math.floor(r() * l.length)]
+  const piel = uno(['#f0c9a4', '#e0ac7e', '#c98d5e', '#9a6540'])
+  const pelo = uno(['#2b1d14', '#4a2f1b', '#7a4b22', '#1a1a1a'])
+  const largo = r() < 0.5
+  x.fillStyle = uno(['#dfe6ea', '#e9e2d6', '#d9e4dc', '#e8dede'])
+  x.fillRect(0, 0, 96, 96)
+  const elipse = (color, a, b, w, h) => {
+    x.fillStyle = color
+    x.beginPath()
+    x.ellipse(a, b, w, h, 0, 0, 7)
+    x.fill()
+  }
+  elipse(pelo, 48, largo ? 50 : 38, 27, largo ? 34 : 25)
+  elipse(uno(['#c4161c', '#171717', '#ffffff']), 48, 104, 38, 28)
+  x.fillStyle = piel
+  x.fillRect(40, 58, 16, 20)
+  elipse(piel, 48, 46, 20, 24)
+  elipse(pelo, 48, 26, 20, 9)
+  elipse('#222', 41, 46, 2.2, 2.6)
+  elipse('#222', 55, 46, 2.2, 2.6)
+  x.strokeStyle = '#7a3b30'
+  x.lineWidth = 2.4
+  x.beginPath()
+  x.arc(48, 53, 7, 0.4, 2.74)
+  x.stroke()
+  return c.toDataURL('image/jpeg', 0.8)
+}
+
 export async function cargarEjemplo(clave, contar) {
   let x = 20270
   const r = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648
@@ -145,17 +179,42 @@ export async function cargarEjemplo(clave, contar) {
       .filter((j) => j.en[id[de]] && Object.keys(j.en).length === 1 && !j.en[id[de]].baja)
       .slice(1, 3)
       .forEach((j, i) => (j.en[id[a]] = { num: String(31 + i), pos: j.en[id[de]].pos, alta: mas(hoy, -80), baja: '' }))
+  // Algunas lesiones, ya terminadas o en curso.
+  const CASOS = [
+    [70, 40, 'Esguince de tobillo derecho, grado 2. Hizo kinesiología y volvió con tobillera.'],
+    [12, null, 'Tendinitis rotuliana izquierda. Gimnasio sin saltos ni sentadilla profunda.'],
+    [35, 15, 'Desgarro de isquiotibiales derecho. Volvió con trabajo progresivo.'],
+    [6, null, 'Golpe en el hombro de lanzamiento. Espera estudios.'],
+  ]
+  CASOS.forEach(([de, a, obs], i) => {
+    const j = jug[4 + i * 15]
+    j.les = [{ id: M.nuevoId(), desde: mas(hoy, -de), hasta: a ? mas(hoy, -a) : '' }]
+    const { id: l, desde, hasta } = j.les[0]
+    ops.push(['set', `jugadores/${j.id}/lesiones/${l}`, { desde, hasta, obs, by: 'Entrenador', at: desde }])
+  })
   for (const j of jug) {
     const eqs = Object.keys(j.en)
+    j.mini = r() < 0.75 ? retrato(r) : ''
+    const fl = await claveFoto(j.ficha.dni, j.ficha.a, j.ficha.n)
+    ops.push(['set', 'fotolink/' + fl, { j: j.id, eqs }])
     ops.push(['set', 'jugadores/' + j.id, { ...j.ficha, eqs }], ['set', 'dnis/' + j.ficha.dni, { j: j.id }])
-    eqs.forEach((e) => ops.push(['set', `equipos/${e}/plantel/${j.id}`, { ...j.ficha, ...j.en[e], eqs }]))
+    eqs.forEach((e) =>
+      ops.push([
+        'set',
+        `equipos/${e}/plantel/${j.id}`,
+        { ...j.ficha, ...j.en[e], eqs, fl, mini: j.mini, les: j.les || [] },
+      ]),
+    )
   }
 
   const lista = (e, f, c) => {
     const l = {}
     for (const j of jug) {
       const x = j.en[e]
-      if (x && x.alta <= f && (!x.baja || x.baja > f)) l[j.id] = r() < (c === 'g' ? j.q - 0.05 : j.q) ? 1 : 0
+      if (x && x.alta <= f && (!x.baja || x.baja > f)) {
+        const roto = (j.les || []).some((q) => q.desde <= f && (!q.hasta || q.hasta >= f))
+        l[j.id] = r() < (c === 'g' ? j.q - 0.05 : roto ? 0 : j.q) ? 1 : 0
+      }
     }
     return { e: 'ok', l, m: '', by: 'Entrenador', at: f }
   }

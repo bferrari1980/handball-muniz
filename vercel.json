@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "rewrites": [{ "source": "/foto", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",

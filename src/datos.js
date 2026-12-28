@@ -16,6 +16,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   where,
@@ -69,6 +70,7 @@ export const leer = async (ruta) => {
   const d = await getDoc(doc(db, ruta))
   return d.exists() ? { ...d.data(), id: d.id } : null
 }
+export const listar = async (ruta) => (await getDocs(collection(db, ruta))).docs.map((d) => ({ ...d.data(), id: d.id }))
 export const escucharDoc = (ruta, fn, error) =>
   onSnapshot(
     doc(db, ruta),

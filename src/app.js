@@ -10,6 +10,7 @@ import ESC from './escudo.png?inline'
 import { PRUEBA } from './config.js'
 import * as M from './modelo.js'
 import * as L from './laminas.js'
+import { claveFoto, esFoto, esPaginaFoto, paginaFoto, recortador } from './fotos.js'
 import {
   $,
   $$,
@@ -48,6 +49,13 @@ function plantel(e, f) {
     })
     .sort((a, b) => (a.a + a.n).localeCompare(b.a + b.n))
 }
+
+// Lesión vigente en una fecha. En esos días no cuentan las faltas; si vino, el presente sí.
+const lesion = (j, f) => j.les.find((l) => l.desde <= f && (!l.hasta || l.hasta >= f))
+const exento = (j, f, v) => !v && !!lesion(j, f)
+const iniciales = (j) => (j.n[0] || '') + (j.a[0] || '')
+const FOTO = (j, cls = '', num = '') =>
+  `<span class="foto ${cls}">${esFoto(j.mini) ? `<img src="${j.mini}" alt="">` : `<span aria-hidden="true">${esc(iniciales(j))}</span>`}${num ? `<b>${esc(num)}</b>` : ''}</span>`
 
 /* ---------- estado de pantalla ---------- */
 const U = {
@@ -276,6 +284,8 @@ addEventListener('online', avisoArriba)
 addEventListener('offline', avisoArriba)
 const CLAVE = (id, t, nueva) =>
   `<label>${t}<input id="${id}" type="password" required ${nueva ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>`
+const cabecera = () =>
+  `<header>${CANCHA}<div class="wrap" style="padding-block:34px 38px"><div class="marca" style="gap:20px">${ESCUDO}<div><h1>Handball Muñiz</h1><p style="margin-top:6px">Asistencia a entrenamientos de pelota y gimnasio</p></div></div></div></header>`
 function puerta() {
   const caja = {
     cargando: '<p class="mut">Cargando…</p>',
@@ -288,7 +298,7 @@ function puerta() {
       '<div class="puerta"><h2>Cuenta sin permisos</h2><p>Esta cuenta no está dada de alta en la app. Pedile a un admin del club que te cree el usuario.</p><button data-a="salir">Salir</button></div>',
     dentro: '<p class="mut">Cargando…</p>',
   }[S.fase]
-  return `<header>${CANCHA}<div class="wrap" style="padding-block:34px 38px"><div class="marca" style="gap:20px">${ESCUDO}<div><h1>Handball Muñiz</h1><p style="margin-top:6px">Asistencia a entrenamientos de pelota y gimnasio</p></div></div></div></header><main class="wrap">${caja}</main>`
+  return `${cabecera()}<main class="wrap">${caja}</main>`
 }
 const vacio = () =>
   U.rol == 'adm'
@@ -368,10 +378,11 @@ function vLista() {
         }<button data-a="suspender" ${viva.length ? '' : 'disabled'}>Suspender</button></div>`
       : ''
   }</div>
-  <div><div class="lista"><div class="jug h"><span>N.º</span><span>${js.length ? js.length + ' en la lista' : 'Todavía no hay jugadores'}</span><span>${s.p ? 'Pelota' : ''}</span><span>${s.g ? 'Gimnasio' : ''}</span></div>${js
+  <div><div class="lista"><div class="jug h"><span></span><span>${js.length ? js.length + ' en la lista' : 'Todavía no hay jugadores'}</span><span>${s.p ? 'Pelota' : ''}</span><span>${s.g ? 'Gimnasio' : ''}</span></div>${js
     .map((j) => {
       const x = enEq(j, s.e) || {}
-      return `<div class="jug"><span class="num">${esc(x.num || '–')}</span><span>${esc(nJ(j))}<small>${esc(x.pos || '')}</small></span>${['p', 'g'].map((c) => (!s[c] ? '<span></span>' : s[c].e == 'sus' ? '<span class="mut" style="text-align:center">Susp.</span>' : `<button class="tk ${c}" data-a="tk" data-c="${c}" data-j="${j.id}" aria-pressed="${!!d[c].l[j.id]}" aria-label="${ACT[c]}: ${esc(nJ(j))}" ${dis ? 'disabled' : ''}>${d[c].l[j.id] ? TILDE : ''}</button>`)).join('')}</div>`
+      const le = lesion(j, s.f)
+      return `<div class="jug"><button class="quien2" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x.num)}<span>${esc(nJ(j))}<small>${le ? '<em class="les">Lesión</em>' + (s.g ? ' gimnasio optativo' : '') : esc(x.pos || '')}</small></span></button>${['p', 'g'].map((c) => (!s[c] ? '<span></span>' : le && c == 'p' && !d.p.l[j.id] ? '<span class="mut nop" title="Lesionado: no cuenta como falta">–</span>' : s[c].e == 'sus' ? '<span class="mut" style="text-align:center">Susp.</span>' : `<button class="tk ${c}" data-a="tk" data-c="${c}" data-j="${j.id}" aria-pressed="${!!d[c].l[j.id]}" aria-label="${ACT[c]}: ${esc(nJ(j))}" ${dis ? 'disabled' : ''}>${d[c].l[j.id] ? TILDE : ''}</button>`)).join('')}</div>`
     })
     .join('')}</div>
   <div class="guardar"><div id="cuenta">${cuenta(s, js)}</div>${dis ? '' : `<button class="pri" data-a="guardar" ${sucio() ? '' : 'disabled'}>Guardar lista</button>`}</div></div></div>`
@@ -383,7 +394,8 @@ function cuenta(s, js = deLista(s)) {
       .filter((c) => s[c].e != 'sus')
       .map((c) => {
         const n = js.filter((j) => d[c].l[j.id]).length
-        return `<b>${ACT[c]}</b> ${s[c].e == 'sin' && !d[c].t ? 'sin cargar' : n + ' de ' + js.length}`
+        const base = js.filter((j) => !exento(j, s.f, d[c].l[j.id])).length
+        return `<b>${ACT[c]}</b> ${s[c].e == 'sin' && !d[c].t ? 'sin cargar' : n + ' de ' + base}`
       })
       .join(' · ') +
     (sucio()
@@ -629,7 +641,7 @@ function descargar(data, n) {
 /* ---------- jugadores ---------- */
 function vJug() {
   const adm = U.rol == 'adm'
-  return `<div class="row"><h2>Jugadores</h2><span class="sp"></span><button class="pri" data-a="nuevoj">Agregar jugador</button></div>
+  return `<div class="row"><h2>Jugadores</h2><span class="sp"></span><button data-a="linkfotos">Pedir fotos</button><button class="pri" data-a="nuevoj">Agregar jugador</button></div>
 <div class="fil"><label>Buscar por nombre o DNI<input id="jq" type="search" value="${esc(U.q)}"></label>${adm ? `<label>Equipo<select id="jf"><option value="">Todos los equipos</option>${S.equipos.map((e) => `<option value="${e.id}" ${U.fj == e.id ? 'selected' : ''}>${esc(nE(e.id))}</option>`).join('')}</select></label>` : ''}</div><div id="lj"></div>`
 }
 const coincide = (j, q) => {
@@ -643,12 +655,15 @@ function listaJug() {
     f = adm ? U.fj : U.eq
   const l = S.jug.filter((j) => (!f || enEq(j, f)) && coincide(j, U.q)).sort((a, b) => nJ(a).localeCompare(nJ(b)))
   $('#lj').innerHTML =
+    (S.fotos.length
+      ? `<div class="nota w row"><span><b>${S.fotos.length} ${S.fotos.length == 1 ? 'foto espera' : 'fotos esperan'} aprobación.</b></span><button data-a="revisar">Revisar</button></div>`
+      : '') +
     `<p class="mut">${l.length} ${l.length == 1 ? 'jugador' : 'jugadores'}</p>` +
     l
       .map((j) => {
         const x = f ? enEq(j, f) : null,
           baja = x ? x.baja : j.eqs.every((y) => y.baja)
-        return `<div class="it">${x ? `<span class="num" style="width:36px">${esc(x.num || '–')}</span>` : ''}<div><b>${esc(nJ(j))}</b> ${baja ? '<span class="tag">Baja</span>' : ''}<br><span class="mut">DNI ${esc(j.dni)}${x?.pos ? ' · ' + esc(x.pos) : ''}${j.todos.length > 1 || !x ? '<br>' + j.todos.map((y) => esc(nE(y))).join(', ') : ''}</span></div><span class="mut" style="flex:1 1 170px">${esc(j.tel) || 'Sin teléfono'}<br><span style="overflow-wrap:anywhere">${esc(j.mail) || 'Sin mail'}</span></span><button data-a="editj" data-v="${j.id}">Editar</button></div>`
+        return `<div class="it"><button class="solo" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x?.num)}</button><div><button class="nom" data-a="ficha" data-v="${j.id}"><b>${esc(nJ(j))}</b></button> ${lesion(j, HOY()) ? '<em class="les">Lesión</em> ' : ''}${baja ? '<span class="tag">Baja</span>' : ''}<br><span class="mut">DNI ${esc(j.dni)}${x?.pos ? ' · ' + esc(x.pos) : ''}${j.todos.length > 1 || !x ? '<br>' + j.todos.map((y) => esc(nE(y))).join(', ') : ''}</span></div><span class="mut" style="flex:1 1 170px">${esc(j.tel) || 'Sin teléfono'}<br><span style="overflow-wrap:anywhere">${esc(j.mail) || 'Sin mail'}</span></span><button data-a="editj" data-v="${j.id}">Editar</button></div>`
       })
       .join('')
 }
@@ -665,6 +680,147 @@ function dJug(id, e) {
   ${j && x.baja ? `<p class="nota">Dado de baja el ${fL(x.baja)}.</p>` : ''}${PIE('Guardar', j ? `<button type="button" class="dan" data-a="baja" data-v="${id}">${x.baja ? 'Reincorporar' : 'Dar de baja'}</button>` : '<button value="otro">Guardar y cargar otro</button>')}</form>`)
 }
 
+/* ---------- ficha del jugador ---------- */
+const wsp = (t) => {
+  const n = String(t || '').replace(/\D/g, '')
+  return n.length >= 10 ? 'https://wa.me/' + (n.startsWith('54') ? n : '549' + n.replace(/^0/, '')) : ''
+}
+const periodo = (l) => (l.hasta ? `Del ${fL(l.desde)} al ${fL(l.hasta)}` : `Desde el ${fL(l.desde)}, sin alta`)
+function numeros(j, desde) {
+  const o = { p: [0, 0], g: [0, 0], ses: [], just: 0, ult: '' }
+  for (const s of S.ses) {
+    const x = enEq(j, s.e)
+    if (!x || s.f < desde || s.f > HOY()) continue
+    for (const c of acts(s))
+      if (s[c].e == 'ok' && s[c].l[j.id] != null) {
+        const v = s[c].l[j.id]
+        o.ses.push({ s, c, v, l: exento(j, s.f, v) })
+        if (exento(j, s.f, v)) {
+          o.just++
+          continue
+        }
+        o[c][0] += v
+        o[c][1]++
+        if (v && s.f > o.ult) o.ult = s.f
+      }
+  }
+  return o
+}
+const Fi = { id: null, per: 30, det: null }
+async function dFicha(id) {
+  Object.assign(Fi, { id, per: 30, det: null })
+  pintarFicha()
+  await traerDetalle()
+}
+async function traerDetalle() {
+  const id = Fi.id
+  try {
+    const d = await M.detalle(id)
+    if (Fi.id == id) Fi.det = d
+  } catch (e) {
+    console.warn(e)
+    if (Fi.id == id) Fi.det = { mal: true, lesiones: [] }
+  }
+  if (Fi.id == id && $('#ficha')) pintarFicha()
+}
+function pintarFicha() {
+  const j = S.jug.find((x) => x.id == Fi.id)
+  if (!j) return cerrar()
+  const desde = Fi.per == 30 ? mas(HOY(), -30) : M.inicioTemporada(),
+    o = numeros(j, desde),
+    le = lesion(j, HOY()),
+    d = Fi.det,
+    w = wsp(j.tel),
+    grande = esFoto(d?.foto?.foto) ? d.foto.foto : esFoto(j.mini) ? j.mini : ''
+  abrir(
+    `<div class="c" id="ficha">
+    <div class="fcab"><span class="foto xl">${grande ? `<img src="${grande}" alt="Foto de ${esc(nJ(j))}">` : `<span aria-hidden="true">${esc(iniciales(j))}</span>`}</span>
+    <div><h2>${esc(j.n + ' ' + j.a)}</h2>${le ? `<p><em class="les">Lesión</em> ${periodo(le).toLowerCase()}</p>` : ''}${j.eqs.map((x) => `<p>${esc(nE(x.e))}${x.num ? ' · N.º ' + esc(x.num) : ''}${x.pos ? ' · ' + esc(x.pos) : ''}${x.baja ? ' · <span class="tag">Baja</span>' : ''}</p>`).join('')}</div></div>
+    <div class="row"><button data-a="editj" data-v="${j.id}">Editar datos</button><button data-a="cambiarfoto">${grande ? 'Cambiar foto' : 'Agregar foto'}</button></div>
+    <dl class="datos"><div><dt>DNI</dt><dd>${esc(j.dni)}</dd></div><div><dt>Teléfono</dt><dd>${j.tel ? (w ? `<a href="${w}" target="_blank" rel="noopener">${esc(j.tel)}</a>` : esc(j.tel)) : 'Sin cargar'}</dd></div><div><dt>Mail</dt><dd>${j.mail ? `<a href="mailto:${esc(j.mail)}">${esc(j.mail)}</a>` : 'Sin cargar'}</dd></div>${j.tut ? `<div><dt>Madre, padre o tutor</dt><dd>${esc(j.tut)}</dd></div>` : ''}<div><dt>Entrena desde</dt><dd>${fL(j.eqs.map((x) => x.alta).sort()[0])}</dd></div></dl>
+    <section class="st2"><div class="row"><h3 class="nob">Asistencia</h3><span class="sp"></span><div class="seg" role="group" aria-label="Período">${[
+      [30, '30 días'],
+      ['temp', 'Temporada'],
+    ]
+      .map(([v, t]) => `<button data-a="fper" data-v="${v}" aria-pressed="${Fi.per == v}">${t}</button>`)
+      .join('')}</div></div>
+    <div class="kpi k4"><div><b>${pt(pct(...o.p))}</b><span>pelota, ${o.p[0]} de ${o.p[1]}</span></div><div><b>${pt(pct(...o.g))}</b><span>gimnasio, ${o.g[0]} de ${o.g[1]}</span></div><div><b>${o.just}</b><span>faltas justificadas por lesión</span></div><div><b class="ch2">${o.ult ? fC(o.ult) : '–'}</b><span>última asistencia</span></div></div>
+    ${
+      o.ses.length
+        ? `<div class="tira">${o.ses
+            .slice(-16)
+            .map(
+              (q) =>
+                `<span title="${fD(q.s.f)}, ${ACT[q.c]}: ${q.v ? 'presente' : q.l ? 'lesionado' : 'ausente'}">${q.l ? '<i class="cu l">L</i>' : `<i class="cu ${q.c} ${q.v ? '' : 'a'}" style="background:var(--${q.c == 'p' ? 'pel' : 'gim'})"></i>`}<small>${fC(q.s.f)}</small></span>`,
+            )
+            .join(
+              '',
+            )}</div><p class="mut">Últimas listas. Círculo: pelota. Cuadrado: gimnasio. Vacío: ausente. L: lesionado.</p>`
+        : '<p class="mut">Todavía no tiene listas en este período.</p>'
+    }</section>
+    <section class="st2"><div class="row"><h3 class="nob">Lesiones</h3><span class="sp"></span><button data-a="lesion">Cargar lesión</button></div>
+    ${
+      !d
+        ? '<p class="mut">Cargando…</p>'
+        : d.mal
+          ? '<p class="mut">No se pudo cargar el historial. Revisá la conexión.</p>'
+          : d.lesiones
+              .map(
+                (l) =>
+                  `<div class="it"><div><b>${periodo(l)}</b>${l.obs ? `<br>${esc(l.obs).replace(/\n/g, '<br>')}` : ''}<br><span class="mut">Cargó ${esc(l.by)}, ${fL(l.at)}</span></div>${l.hasta ? '' : `<button data-a="altalesion" data-v="${l.id}">Dar el alta</button>`}<button data-a="lesion" data-v="${l.id}">Editar</button></div>`,
+              )
+              .join('') || '<p class="mut">Sin lesiones registradas.</p>'
+    }<p class="mut">Solo lo ven los admin y los entrenadores de sus equipos. No sale en los reportes.</p></section>
+    <div class="row"><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
+    1,
+  )
+}
+function dLesion(id) {
+  const j = S.jug.find((x) => x.id == Fi.id),
+    l = Fi.det?.lesiones.find((x) => x.id == id)
+  abrir(`<form data-f="lesion" data-id="${id || ''}"><h2>${l ? 'Editar lesión' : 'Cargar lesión'}</h2><p class="mut">${esc(j.n + ' ' + j.a)}</p>
+  <div class="g2"><label>Desde<input id="le-d" type="date" required value="${l?.desde || HOY()}"></label><label>Hasta (vacío si sigue lesionado)<input id="le-h" type="date" value="${l?.hasta || ''}"></label></div>
+  <label>Observaciones<textarea id="le-o" rows="4" maxlength="1000" placeholder="Qué lesión es, de qué lado, indicaciones para el gimnasio…">${esc(l?.obs || '')}</textarea></label>
+  <p class="nota">En esos días no hace pelota y sus faltas no bajan el porcentaje. El gimnasio es optativo: si va, se le marca el presente y suma.</p>
+  ${PIE('Guardar', l ? `<button type="button" class="dan" data-a="borrarlesion" data-v="${id}">Borrar</button>` : '')}</form>`)
+}
+
+/* ---------- fotos ---------- */
+function dFoto() {
+  recorte = null
+  const j = S.jug.find((x) => x.id == Fi.id)
+  abrir(`<form data-f="foto"><h2>Foto de ${esc(j.n + ' ' + j.a)}</h2><label class="subir">Sacar o elegir foto<input id="fo" type="file" accept="image/*"></label><div id="fo-r" class="rec"></div>
+  <label class="ck"><input type="checkbox" id="fo-ok" required><span>El jugador, o su madre, padre o tutor si es menor, autorizó el uso de esta foto.</span></label>${PIE('Guardar foto', j.mini ? '<button type="button" class="dan" data-a="quitarfoto">Quitar foto</button>' : '')}</form>`)
+}
+let recorte = null
+const linkFotos = () => location.origin + '/foto'
+function dLinkFotos() {
+  const con = S.jug.filter((j) => j.mini).length,
+    adm = U.u.adm
+  abrir(`<div class="c" id="lf"><h2>Pedir fotos</h2><p>Mandales este link. Cada uno pone su DNI, nombre y apellido, sube la foto y vos la aprobás.</p>
+  <p class="nota" style="overflow-wrap:anywhere"><b>${esc(linkFotos())}</b></p>
+  <p>La carga está <b>${S.fotosAbierto ? 'abierta' : 'cerrada'}</b>. ${con} de ${S.jug.length} jugadores ya tienen foto.${adm || S.fotosAbierto ? '' : ' La abre un admin.'}</p><p class="dan" id="err" role="alert"></p>
+  <div class="row">${S.fotosAbierto ? `<button class="pri" data-a="copiarlink">Copiar mensaje</button>${navigator.share ? '<button data-a="mandarlink">Compartir</button>' : ''}` : ''}${adm ? `<button class="${S.fotosAbierto ? '' : 'pri'}" data-a="abrirfotos" data-v="${S.fotosAbierto ? '' : 'si'}">${S.fotosAbierto ? 'Cerrar la carga' : 'Abrir la carga'}</button>` : ''}<button class="lnk" data-a="cerrar">Cerrar</button></div>
+  <p class="mut">Cerrala cuando estén todas. El link no muestra datos de nadie.</p></div>`)
+}
+const mensajeFotos = () =>
+  `¡Hola! Para tomar lista más fácil necesitamos tu foto. Entrá acá, poné tu DNI, nombre y apellido, y subila: ${linkFotos()}\nSi el jugador es menor de 18, la tiene que mandar su madre, padre o tutor.`
+function dRevisar() {
+  if (!S.fotos.length) {
+    cerrar()
+    return toast('No quedan fotos para revisar.')
+  }
+  abrir(
+    `<div class="c" id="rv"><h2>Fotos para revisar</h2><p class="mut">Fijate que sea la persona correcta antes de aprobar.</p>${S.fotos
+      .map((f) => {
+        const j = S.jug.find((x) => x.id == f.id)
+        return `<div class="it"><span class="foto xl">${esFoto(f.foto) ? `<img src="${f.foto}" alt="Foto enviada">` : ''}</span><div><b>${esc(nJ(j))}</b><br><span class="mut">${j.todos.map((e) => esc(nE(e))).join(', ')}<br>Autorizó ${esc(f.quien)}, ${fL(f.el)}${j.mini ? '<br>Reemplaza a la foto actual' : ''}</span></div><div class="row"><button class="pri" data-a="aprobar" data-v="${j.id}">Aprobar</button><button class="dan" data-a="rechazar" data-v="${j.id}">Rechazar</button></div></div>`
+      })
+      .join('')}<div class="row"><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
+    1,
+  )
+}
+
 /* ---------- tablero ---------- */
 function calc(F) {
   const es = new Set(
@@ -677,7 +833,7 @@ function calc(F) {
     js = S.jug.filter(
       (j) => j.eqs.some((x) => es.has(x.e)) && coincide(j, F.q) && (F.s == 'todos' || (F.s == 'act') == activo(j)),
     ),
-    ok = new Set(js.map((j) => j.id))
+    ok = new Map(js.map((j) => [j.id, j]))
   const z = () => ({ p: [0, 0], g: [0, 0] }),
     R = {
       es,
@@ -712,6 +868,7 @@ function calc(F) {
           if (ok.has(id)) {
             const v = s[c].l[id],
               q = R.jug.get(id)
+            if (exento(ok.get(id), s.f, v)) continue
             for (const o of [R.tot, R.sem.get(w), R.eq.get(s.e), q]) {
               o[c][0] += v
               o[c][1]++
@@ -826,7 +983,7 @@ function dibujar() {
         },
       ).join('')}</div>`,
   ).join('')}</div></section>
-  <section class="st"><h3>Asistencia por jugador</h3><p class="mut">Tocá un encabezado para ordenar. Menos de 50% aparece marcado como bajo.</p><div class="scroll"><table><thead><tr>${cols.map(([c, t, n]) => `<th class="${c == 'n' ? 'name' : n ? 'n' : ''}" ${c == k ? `aria-sort="${s > 0 ? 'ascending' : 'descending'}"` : ''}><button data-a="ord" data-v="${c}">${t}${c == k ? (s > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${fila.map((f) => `<tr>${cols.map(([c, , n]) => `<td class="${c == 'n' ? 'name' : n ? 'n' : ''}">${n ? `${f[c] != null && f[c] < 50 ? '<span class="tag w">bajo</span> ' : ''}<b>${pt(f[c])}</b> <span class="mut">${f.q[n][0]}/${f.q[n][1]}</span>` : c == 'ult' ? fL(f.ult) || '–' : esc(f[c])}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="6">No hay jugadores con esos filtros.</td></tr>`}</tbody></table></div></section>
+  <section class="st"><h3>Asistencia por jugador</h3><p class="mut">Tocá un encabezado para ordenar, o un nombre para ver su ficha. Menos de 50% aparece marcado como bajo. Las faltas por lesión no cuentan.</p><div class="scroll"><table><thead><tr>${cols.map(([c, t, n]) => `<th class="${c == 'n' ? 'name' : n ? 'n' : ''}" ${c == k ? `aria-sort="${s > 0 ? 'ascending' : 'descending'}"` : ''}><button data-a="ord" data-v="${c}">${t}${c == k ? (s > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${fila.map((f) => `<tr>${cols.map(([c, , n]) => `<td class="${c == 'n' ? 'name' : n ? 'n' : ''}">${n ? `${f[c] != null && f[c] < 50 ? '<span class="tag w">bajo</span> ' : ''}<b>${pt(f[c])}</b> <span class="mut">${f.q[n][0]}/${f.q[n][1]}</span>` : c == 'ult' ? fL(f.ult) || '–' : c == 'n' ? `<button class="nom" data-a="ficha" data-v="${f.j.id}">${esc(f.n)}</button>` : esc(f[c])}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="6">No hay jugadores con esos filtros.</td></tr>`}</tbody></table></div></section>
   <section class="st"><h3>Planilla por fecha</h3>${R.es.size == 1 ? planilla(R, A, ley) : '<p class="mut">Elegí un solo equipo en el filtro para ver la planilla jugador por fecha.</p>'}</section>`
   linea(R, A)
 }
@@ -834,12 +991,12 @@ function planilla(R, A, ley) {
   const ss = R.ses.slice(-20)
   if (!ss.length) return '<p class="mut">No hay entrenamientos en ese período.</p>'
   const col = { p: 'var(--pel)', g: 'var(--gim)' }
-  return `<div class="row">${ley}<span class="ley"><span><i class="cu a"></i>Ausente</span><span>S suspendido</span><span>? sin cargar</span></span></div><div class="scroll"><table class="pla"><thead><tr><th class="name">Jugador</th>${ss.map((s) => `<th>${DC[D(s.f).getDay()]}<br>${fC(s.f)}</th>`).join('')}</tr></thead><tbody>${R.js
+  return `<div class="row">${ley}<span class="ley"><span><i class="cu a"></i>Ausente</span><span>S suspendido</span><span>L lesionado</span><span>? sin cargar</span></span></div><div class="scroll"><table class="pla"><thead><tr><th class="name">Jugador</th>${ss.map((s) => `<th>${DC[D(s.f).getDay()]}<br>${fC(s.f)}</th>`).join('')}</tr></thead><tbody>${R.js
     .slice()
     .sort((a, b) => nJ(a).localeCompare(nJ(b)))
     .map(
       (j) =>
-        `<tr><td class="name">${esc(nJ(j))}</td>${ss
+        `<tr><td class="name"><button class="nom" data-a="ficha" data-v="${j.id}">${esc(nJ(j))}</button></td>${ss
           .map(
             (s) =>
               `<td>${acts(s)
@@ -851,7 +1008,9 @@ function planilla(R, A, ley) {
                       ? '?'
                       : s[c].l[j.id] == null
                         ? ''
-                        : `<i class="cu ${c} ${s[c].l[j.id] ? '' : 'a'}" style="background:${col[c]}" role="img" aria-label="${ACT[c]} ${s[c].l[j.id] ? 'presente' : 'ausente'}"></i>`,
+                        : exento(j, s.f, s[c].l[j.id])
+                          ? '<i class="cu l">L</i>'
+                          : `<i class="cu ${c} ${s[c].l[j.id] ? '' : 'a'}" style="background:${col[c]}" role="img" aria-label="${ACT[c]} ${s[c].l[j.id] ? 'presente' : 'ausente'}"></i>`,
                 )
                 .join('')}</td>`,
           )
@@ -1008,7 +1167,7 @@ function reporte() {
     return {
       R,
       A,
-      sub,
+      sub: sub + ' P: presente. A: ausente. J: falta justificada. S: suspendido. ?: sin cargar.',
       tit: 'Planilla por fecha',
       arch: 'planilla-por-fecha',
       cols: [
@@ -1029,7 +1188,17 @@ function reporte() {
           acts(s)
             .filter((c) => A.includes(c))
             .map((c) =>
-              s[c].e == 'sus' ? 'S' : s[c].e == 'sin' ? '?' : s[c].l[j.id] == null ? '' : s[c].l[j.id] ? 'P' : 'A',
+              s[c].e == 'sus'
+                ? 'S'
+                : s[c].e == 'sin'
+                  ? '?'
+                  : s[c].l[j.id] == null
+                    ? ''
+                    : s[c].l[j.id]
+                      ? 'P'
+                      : exento(j, s.f, 0)
+                        ? 'J'
+                        : 'A',
             ),
         ),
       ]),
@@ -1340,7 +1509,8 @@ const A_ = {
     for (const c of viva)
       if (viva.length == 1 || U.sc.includes(c)) {
         U.dr[c].t = 1
-        deLista(s).forEach((j) => (U.dr[c].l[j.id] = +v))
+        // A los lesionados no los marca: se tildan a mano si vinieron.
+        deLista(s).forEach((j) => (+v && lesion(j, s.f)) || (U.dr[c].l[j.id] = +v))
       }
     cuerpo()
   },
@@ -1399,6 +1569,81 @@ const A_ = {
     } catch (e) {
       if (e.name != 'AbortError') toast('No se pudo compartir. Bajá el JPG y mandalo desde la galería.')
     }
+  },
+  ficha(v) {
+    dFicha(v)
+  },
+  async fper(v) {
+    Fi.per = v
+    if (v == 'temp' && hayAntes()) await M.ampliar(M.inicioTemporada())
+    if ($('#ficha')) pintarFicha()
+  },
+  lesion(v) {
+    dLesion(v)
+  },
+  async altalesion(v) {
+    const l = Fi.det.lesiones.find((x) => x.id == v),
+      j = S.jug.find((x) => x.id == Fi.id)
+    if (
+      await guardarYAvisar(
+        M.guardarLesion(j, v, { ...l, hasta: HOY(), by: nU(U.u) }),
+        'Alta registrada con fecha de hoy.',
+      )
+    )
+      await traerDetalle()
+  },
+  async borrarlesion(v) {
+    const j = S.jug.find((x) => x.id == Fi.id)
+    if (
+      (await preguntar('Borrar lesión', 'Se borra del historial y esas faltas vuelven a contar.', [
+        ['si', 'Borrar', 'pri'],
+        ['', 'Cancelar'],
+      ])) == 'si'
+    )
+      await guardarYAvisar(M.borrarLesion(j, v), 'Lesión borrada.')
+    dFicha(j.id)
+  },
+  cambiarfoto: dFoto,
+  async quitarfoto() {
+    const j = S.jug.find((x) => x.id == Fi.id)
+    await guardarYAvisar(M.quitarFoto(j), 'Foto quitada.')
+    dFicha(j.id)
+  },
+  linkfotos: dLinkFotos,
+  async abrirfotos(v, b) {
+    await conBoton(b, async () => {
+      if (v) await M.prepararLinks()
+      await M.abrirFotos(!!v)
+      S.fotosAbierto = !!v
+      dLinkFotos()
+    })
+  },
+  async copiarlink() {
+    try {
+      await navigator.clipboard.writeText(mensajeFotos())
+      toast('Mensaje copiado. Pegalo en el grupo.')
+    } catch {
+      toast('No se pudo copiar. Copiá el link a mano.')
+    }
+  },
+  async mandarlink() {
+    try {
+      await navigator.share({ text: mensajeFotos() })
+    } catch {}
+  },
+  revisar: dRevisar,
+  async aprobar(v, b) {
+    b.disabled = true
+    const j = S.jug.find((x) => x.id == v),
+      f = S.fotos.find((x) => x.id == v)
+    if (await guardarYAvisar(M.ponerFoto(j, f, nU(U.u)), 'Foto aprobada: ' + nJ(j) + '.')) sacarDeRevision(v)
+    else b.disabled = false
+  },
+  async rechazar(v, b) {
+    b.disabled = true
+    const j = S.jug.find((x) => x.id == v)
+    if (await guardarYAvisar(M.rechazarFoto(j), 'Foto rechazada. Puede mandar otra.')) sacarDeRevision(v)
+    else b.disabled = false
   },
   async mes(v) {
     const [y, m] = U.mes.split('-').map(Number)
@@ -1527,7 +1772,32 @@ async function conBoton(btn, fn) {
   }
 }
 const iguales = () => $('#l-c').value == $('#l-r').value || (err('Las contraseñas no coinciden.'), false)
+const sacarDeRevision = (id) => {
+  S.fotos = S.fotos.filter((f) => f.id != id)
+  if ($('#rv')) dRevisar()
+}
 const F_ = {
+  lesion(form, b) {
+    const id = form.dataset.id,
+      desde = $('#le-d').value,
+      hasta = $('#le-h').value
+    if (hasta && hasta < desde) return err('"Hasta" tiene que ser posterior a "Desde".')
+    const j = S.jug.find((x) => x.id == Fi.id)
+    return conBoton(b, async () => {
+      await M.guardarLesion(j, id, { desde, hasta, obs: $('#le-o').value.trim(), by: nU(U.u) })
+      toast('Lesión guardada. Las listas de esos días ya están ajustadas.')
+      dFicha(j.id)
+    })
+  },
+  foto(form, b) {
+    const j = S.jug.find((x) => x.id == Fi.id)
+    if (!recorte) return err('Elegí una foto.')
+    return conBoton(b, async () => {
+      await M.ponerFoto(j, { ...recorte.sacar(), quien: 'Confirmado por ' + nU(U.u) }, nU(U.u))
+      toast('Foto guardada.')
+      dFicha(j.id)
+    })
+  },
   entrar(f, b) {
     return conBoton(b, () => M.entrar($('#l-m').value.trim(), $('#l-c').value))
   },
@@ -1676,7 +1946,7 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
-  F_[e.target.dataset.f](e.target, e.submitter)
+  F_[e.target.dataset.f]?.(e.target, e.submitter)
 })
 document.addEventListener('input', (e) => {
   const t = e.target
@@ -1733,6 +2003,18 @@ document.addEventListener('change', (e) => {
   if (t.id == 'rp') {
     RP = t.value
     dExp()
+  }
+  if (t.id == 'fo' && t.files[0]) {
+    recorte = null
+    err('')
+    const k = recortador($('#fo-r'), t.files[0])
+    k.listo.then(
+      () => (recorte = k),
+      (x) => {
+        $('#fo-r').innerHTML = ''
+        err(x.mensaje)
+      },
+    )
   }
   if (t.id == 'la-mes') {
     X.mes = t.value
@@ -1794,8 +2076,10 @@ function repintar() {
   cuerpo()
   scrollTo(0, y)
 }
-pintar()
-M.iniciar(() => {
-  if (dlg.open && S.fase == 'dentro') U.atrasada = true
-  else repintar()
-})
+if (esPaginaFoto()) paginaFoto(cabecera())
+else pintar()
+if (!esPaginaFoto())
+  M.iniciar(() => {
+    if (dlg.open && S.fase == 'dentro') U.atrasada = true
+    else repintar()
+  })

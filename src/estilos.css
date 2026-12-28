@@ -1094,3 +1094,243 @@ label[hidden] {
     display: none;
   }
 }
+
+/* foto, ficha y lesiones */
+.foto {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+.foto img,
+.foto > span {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: light-dark(#e6e6e6, #3a3a3a);
+  font:
+    700 18px/1 'Barlow Condensed',
+    sans-serif;
+}
+.foto b {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  min-width: 21px;
+  padding: 2px 4px;
+  border-radius: 10px;
+  background: #171717;
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--bg);
+  font:
+    700 14px/1 'Barlow Condensed',
+    sans-serif;
+  text-align: center;
+}
+.foto.xl {
+  width: 104px;
+  height: 104px;
+}
+.foto.xl img,
+.foto.xl > span {
+  border-radius: 12px;
+  font-size: 40px;
+}
+.jug {
+  grid-template-columns: minmax(0, 1fr) 62px 62px;
+}
+.jug.h span:first-child {
+  display: none;
+}
+.jug.h span:nth-child(2) {
+  text-align: left;
+}
+.quien2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.quien2:hover:not(:disabled) span:last-child,
+.nom:hover {
+  text-decoration: underline;
+}
+.solo {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 46px;
+}
+.nom {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  min-height: 32px;
+  font-weight: inherit;
+  text-align: left;
+}
+table .nom {
+  font-size: inherit;
+}
+.les {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--warn);
+  color: var(--warnink);
+  white-space: nowrap;
+}
+.nop {
+  text-align: center;
+}
+.cu.l {
+  background: var(--warn);
+  color: var(--warnink);
+  border-radius: 3px;
+  font: 700 10px/12px sans-serif;
+  text-align: center;
+  font-style: normal;
+}
+.fcab {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.fcab > div {
+  min-width: 0;
+}
+.fcab p {
+  line-height: 1.35;
+}
+.datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+.datos dt {
+  color: var(--mut);
+  font-size: 14px;
+}
+.datos dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.st2 > * + * {
+  margin-top: 12px;
+}
+.k4 {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.k4 b {
+  font-size: 36px;
+}
+.tira {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.tira span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.tira small {
+  font-size: 13px;
+  color: var(--mut);
+}
+.tira .cu {
+  width: 16px;
+  height: 16px;
+}
+.tira .cu.l {
+  line-height: 16px;
+}
+textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  border: 1px solid light-dark(#a3a3a3, #666);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 8px 10px;
+  margin-top: 4px;
+  resize: vertical;
+}
+.subir {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  border: 2px dashed light-dark(#a3a3a3, #666);
+  border-radius: 8px;
+  cursor: pointer;
+  position: relative;
+  text-align: center;
+}
+.subir input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  min-height: 0;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+.subir:focus-within {
+  outline: 3px solid light-dark(#1f6bc4, #6ab0ff);
+}
+.rec {
+  display: grid;
+  gap: 10px;
+}
+.rec:empty {
+  display: none;
+}
+#rec {
+  width: min(100%, 260px);
+  height: auto;
+  border-radius: 12px;
+  touch-action: none;
+  cursor: grab;
+  justify-self: center;
+}
+.rec input[type='range'] {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+}
+.ck > span {
+  line-height: 1.35;
+}
+@media (min-width: 601px) and (max-width: 899px) {
+  .jug {
+    grid-template-columns: minmax(0, 1fr) 96px 96px;
+  }
+}
+@media (max-width: 600px) {
+  .foto.xl {
+    width: 84px;
+    height: 84px;
+  }
+  .quien2 {
+    gap: 10px;
+  }
+}
+
+.datos a,
+.nota a {
+  color: inherit;
+}

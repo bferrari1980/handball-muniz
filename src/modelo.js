@@ -4,15 +4,21 @@
 //   config/instalacion                     existe desde que se creó el primer admin
 //   usuarios/{uid}                         n, a, mail, adm, act, eqs[], cambiar
 //   jugadores/{j}                          ficha única: dni, n, a, mail, tel, tut, eqs[]
+//   jugadores/{j}/lesiones/{l}             desde, hasta, obs, by, at (dato de salud: acceso restringido)
 //   dnis/{dni}                             j (evita repetidos)
+//   fotos/{j}                              foto aprobada, quien autorizó, by, el
+//   fotolink/{clave}                       j, eqs (para validar en la página pública /foto)
+//   config/fotos                           abierto (si se reciben fotos)
 //   equipos/{e}                            cat, rama, arch, hor[{d,h,p,g,desde,hasta}]
-//   equipos/{e}/plantel/{j}                copia de la ficha + num, pos, alta, baja
+//   equipos/{e}/plantel/{j}                copia de la ficha + num, pos, alta, baja, mini, les[], fl
+//   equipos/{e}/fotos/{j}                  foto enviada, esperando aprobación
 //   equipos/{e}/entrenamientos/{f_hhmm}    f, h, t, tit, act, p{e,l,m,by,at}, g{...}
 //
 // Los entrenamientos habituales NO se guardan de antemano: se calculan con equipos.hor.
 // El documento aparece recién cuando se carga la lista o se suspende.
 import * as db from './datos.js'
 import { D, HOY, mas } from './util.js'
+import { claveFoto } from './fotos.js'
 
 export const S = {
   fase: 'cargando', // cargando | primera | fuera | sinperfil | revocado | cambiar | dentro
@@ -23,6 +29,8 @@ export const S = {
   usuarios: [],
   jug: [],
   ses: [],
+  fotos: [], // enviadas, sin aprobar
+  fotosAbierto: false,
   desde: mas(HOY(), -45), // desde qué fecha hay listas bajadas
   pendientes: 0, // escrituras que todavía no llegaron al servidor
 }
@@ -33,6 +41,7 @@ let firma = ''
 let instalando = false
 let plantel = {}
 let docs = {}
+let nuevas = {}
 let faltan = new Set()
 let alListo = []
 
@@ -82,6 +91,8 @@ function cortar() {
   firma = ''
   plantel = {}
   docs = {}
+  nuevas = {}
+  S.fotos = []
   S.equipos = S.todos = S.usuarios = S.jug = S.ses = []
 }
 let cortesEq = []
@@ -105,6 +116,16 @@ function escucharTodo() {
           escucharEquipos()
           faltan.delete('equipos')
           armar()
+        },
+        error,
+      ),
+    )
+    cortes.push(
+      db.escucharDoc(
+        'config/fotos',
+        (d) => {
+          S.fotosAbierto = !!d?.abierto
+          avisar()
         },
         error,
       ),
@@ -157,6 +178,15 @@ function escucharEquipos(forzar) {
         },
         error,
       ),
+      db.escuchar(
+        `equipos/${e}/fotos`,
+        null,
+        (l) => {
+          nuevas[e] = l
+          armar()
+        },
+        error,
+      ),
     )
   }
 }
@@ -193,12 +223,18 @@ function armar() {
           mail: p.mail,
           tel: p.tel,
           tut: p.tut,
+          mini: p.mini,
+          les: p.les || [],
+          fl: p.fl,
           todos: p.eqs,
           eqs: [],
         })
       m.get(p.id).eqs.push({ e: e.id, num: p.num, pos: p.pos, alta: p.alta, baja: p.baja })
     }
   S.jug = [...m.values()]
+  const vistas = new Map()
+  for (const e of vis) for (const f of nuevas[e.id] || []) vistas.set(f.id, f)
+  S.fotos = [...vistas.values()].filter((f) => m.has(f.id))
   // Entrenamientos: los guardados más los habituales que todavía no tienen lista.
   S.ses = []
   for (const e of vis) {
@@ -311,29 +347,84 @@ export async function guardarJugador(id, e, ficha, enEquipo) {
       ['set', `equipos/${e}/plantel/${j}`, { ...datos, ...enEquipo, eqs: todos }],
     )
     eqs.forEach((x) => ops.push(['campos', `equipos/${x}/plantel/${j}`, { eqs: todos }]))
+    const fl = await claveFoto(datos.dni, datos.a, datos.n)
+    ops.push(['set', 'fotolink/' + fl, { j, eqs: todos }])
     await escribir(ops)
+    // Recién ahora hay permiso para leer sus lesiones y su foto.
+    const { lesiones, foto } = await detalle(j)
+    await escribir([
+      [
+        'campos',
+        `equipos/${e}/plantel/${j}`,
+        { fl, les: lesiones.map(({ id, desde, hasta }) => ({ id, desde, hasta })), mini: foto?.mini || '' },
+      ],
+    ])
     return { sumado: otro }
   }
   if (id && otro && otro.id !== id) throw { mensaje: `Ese DNI ya es de ${otro.a}, ${otro.n}.` }
+  const fl = await claveFoto(ficha.dni, ficha.a, ficha.n)
   if (!id) {
     const j = db.nuevoId()
     ops.push(
+      ['set', 'fotolink/' + fl, { j, eqs: [e] }],
       ['set', 'jugadores/' + j, { ...ficha, eqs: [e] }],
       ['set', 'dnis/' + ficha.dni, { j }],
-      ['set', `equipos/${e}/plantel/${j}`, { ...ficha, ...enEquipo, eqs: [e] }],
+      ['set', `equipos/${e}/plantel/${j}`, { ...ficha, ...enEquipo, eqs: [e], fl }],
     )
   } else {
     const viejo = S.jug.find((x) => x.id === id)
     ops.push(['campos', 'jugadores/' + id, ficha])
     if (viejo.dni !== ficha.dni) ops.push(['borrar', 'dnis/' + viejo.dni], ['set', 'dnis/' + ficha.dni, { j: id }])
+    if (viejo.fl && viejo.fl !== fl) ops.push(['borrar', 'fotolink/' + viejo.fl])
+    ops.push(['set', 'fotolink/' + fl, { j: id, eqs: viejo.todos }])
     viejo.todos.forEach((x) =>
-      ops.push(['campos', `equipos/${x}/plantel/${id}`, x === e ? { ...ficha, ...enEquipo } : ficha]),
+      ops.push(['campos', `equipos/${x}/plantel/${id}`, { ...ficha, fl, ...(x === e ? enEquipo : {}) }]),
     )
   }
   await escribir(ops)
   return {}
 }
 export const fecharBaja = (id, e, baja) => escribir([['campos', `equipos/${e}/plantel/${id}`, { baja }]])
+
+// ---------- ficha: foto y lesiones ----------
+export async function detalle(j) {
+  const [foto, lesiones] = await Promise.all([db.leer('fotos/' + j), db.listar(`jugadores/${j}/lesiones`)])
+  return { foto, lesiones: lesiones.sort((a, b) => b.desde.localeCompare(a.desde)) }
+}
+const enTodos = (j, datos) => j.todos.map((e) => ['campos', `equipos/${e}/plantel/${j.id}`, datos])
+
+// Las fechas van también en el plantel, para ajustar las listas. El detalle, solo en la ficha.
+export function guardarLesion(j, id, { desde, hasta, obs, by }) {
+  const l = id || db.nuevoId()
+  const les = [...j.les.filter((x) => x.id !== l), { id: l, desde, hasta }]
+  return escribir([
+    ['set', `jugadores/${j.id}/lesiones/${l}`, { desde, hasta, obs, by, at: HOY() }],
+    ...enTodos(j, { les }),
+  ])
+}
+export const borrarLesion = (j, id) =>
+  escribir([['borrar', `jugadores/${j.id}/lesiones/${id}`], ...enTodos(j, { les: j.les.filter((x) => x.id !== id) })])
+
+export const ponerFoto = (j, { foto, mini, quien }, by) =>
+  escribir([['set', 'fotos/' + j.id, { foto, mini, quien, by, el: HOY() }], ...enTodos(j, { mini }), ...descartes(j)])
+const descartes = (j) =>
+  S.fotos.some((f) => f.id === j.id) ? j.todos.map((e) => ['borrar', `equipos/${e}/fotos/${j.id}`]) : []
+export const rechazarFoto = (j) => escribir(descartes(j))
+export const quitarFoto = (j) => escribir([['borrar', 'fotos/' + j.id], ...enTodos(j, { mini: '' })])
+export const abrirFotos = (abierto) => escribir([['set', 'config/fotos', { abierto }]])
+
+// Crea los accesos que falten para que todos puedan validar sus datos en /foto.
+export async function prepararLinks() {
+  const ops = []
+  for (const j of S.jug) {
+    const fl = await claveFoto(j.dni, j.a, j.n)
+    if (j.fl === fl) continue
+    if (j.fl) ops.push(['borrar', 'fotolink/' + j.fl])
+    ops.push(['set', 'fotolink/' + fl, { j: j.id, eqs: j.todos }], ...enTodos(j, { fl }))
+  }
+  // De a pocos: los permisos de cada escritura tienen un tope de consultas por lote.
+  for (let i = 0; i < ops.length; i += 12) await escribir(ops.slice(i, i + 12))
+}
 
 export const crearEquipo = (cat, rama) =>
   escribir([['set', 'equipos/' + db.nuevoId(), { cat, rama, arch: false, hor: [] }]])
