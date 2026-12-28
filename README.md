@@ -15,6 +15,7 @@ App web para tomar asistencia a entrenamientos (pelota y gimnasio), con usuarios
 | `src/datos.js` | Conexión con Firebase |
 | `src/modelo.js` | Estructura de la base y operaciones |
 | `src/app.js` | Pantallas |
+| `src/laminas.js` | Láminas para exportar: calendario del mes y uso de cancha (PDF, PNG y JPG) |
 | `src/ejemplo.js` | Datos inventados, solo para la base de prueba |
 | `docs/bosquejo.md` | Bosquejo funcional original. Algunas decisiones técnicas cambiaron: vale lo que dice este archivo |
 

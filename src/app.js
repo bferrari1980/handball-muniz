@@ -9,6 +9,7 @@ import './estilos.css'
 import ESC from './escudo.png?inline'
 import { PRUEBA } from './config.js'
 import * as M from './modelo.js'
+import * as L from './laminas.js'
 import {
   $,
   $$,
@@ -62,6 +63,8 @@ const U = {
   ord: ['pp', 1],
   fj: '',
   fil: null,
+  sem: '',
+  ua: 'pg',
   atrasada: false,
 }
 const filtro0 = () => ({ e: U.rol == 'adm' ? '' : U.eq, r: '', q: '', d: mas(HOY(), -30), h: HOY(), a: 'pg', s: 'act' })
@@ -204,6 +207,8 @@ const clase = () => (!U.u ? 'login0' : U.rol == 'adm' ? 'admin' : eq(U.eq)?.rama
 const ESCUDO = `<img class="esc" src="${ESC}" alt="Escudo de Handball Muñiz">`
 const CANCHA =
   '<svg class="c" viewBox="0 0 420 200" preserveAspectRatio="xMaxYMid slice" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M420 -45h-20a118 118 0 0 0-118 118v54a118 118 0 0 0 118 118h20" fill="currentColor" fill-opacity=".22"/><path d="M420 -105h-20a178 178 0 0 0-178 178v54a178 178 0 0 0 178 178h20" stroke-dasharray="16 12"/><path d="M330 92v16M404 70v60"/></svg>'
+// Etiqueta de color de cada actividad, igual en toda la app.
+const FICHA = (c, sus) => `<i class="ch ${c}${sus ? ' x' : ''}">${ACT[c][0]}<span>${ACT[c].slice(1)}</span></i>`
 const TABS = {
   ent: [
     ['lista', 'Lista'],
@@ -216,6 +221,7 @@ const TABS = {
     ['lista', 'Listas'],
     ['cal', 'Calendario'],
     ['jug', 'Jugadores'],
+    ['uso', 'Cancha'],
     ['eqs', 'Equipos'],
     ['usu', 'Usuarios'],
   ],
@@ -250,7 +256,7 @@ function cuerpo() {
     m.innerHTML = vacio()
     return
   }
-  m.innerHTML = { lista: vLista, cal: vCal, jug: vJug, tab: vTab, eqs: vEqs, usu: vUsu }[U.tab]()
+  m.innerHTML = { lista: vLista, cal: vCal, jug: vJug, tab: vTab, eqs: vEqs, usu: vUsu, uso: vUso }[U.tab]()
   if (U.tab == 'tab') dibujar()
   if (U.tab == 'jug') listaJug()
 }
@@ -438,18 +444,23 @@ function vCal() {
         hoy = f == HOY() ? ' hoy' : ''
       if (!s) return `<div class="dia v${hoy}">${i + 1}</div>`
       const es = estado(s)
-      return `<button class="dia ${es}${hoy}" data-a="dia" data-v="${s.id}" aria-label="${fD(f)}, ${{ ok: 'cargada', pen: 'sin cargar', sus: 'suspendido', fut: 'programado' }[es]}"><span>${i + 1}</span>${es == 'ok' ? '<em>✓</em>' : ''}<i>${
-        ss.length > 1
-          ? ss.length + ' turnos'
-          : acts(s)
-              .map((c) => c.toUpperCase())
-              .join('+') + (s.t == 'x' ? ' ★' : '')
-      }</i></button>`
+      return `<button class="dia ${es}${hoy}" data-a="dia" data-v="${s.id}" aria-label="${fD(f)}, ${{ ok: 'cargada', pen: 'sin cargar', sus: 'suspendido', fut: 'programado' }[es]}"><span>${i + 1}${ss.some((q) => q.t == 'x') ? '★' : ''}</span>${es == 'ok' ? '<em>✓</em>' : ''}<b class="fi">${[
+        'p',
+        'g',
+      ]
+        .filter((c) => ss.some((q) => q[c]))
+        .map((c) =>
+          FICHA(
+            c,
+            ss.filter((q) => q[c]).every((q) => q[c].e == 'sus'),
+          ),
+        )
+        .join('')}</b></button>`
     },
   ).join('')}</div>
-  <div class="ley"><span><i style="background:light-dark(#e2e2e2,#3c3c3c)"></i>✓ Cargada</span><span><i style="background:var(--warn);border:1px solid currentColor"></i>Sin cargar</span><span><i style="border:1px solid var(--mut)"></i>Programada</span><span><s>12</s> Suspendida</span><span>P pelota, G gimnasio, ★ especial</span></div>
-  <div class="row"><button class="pri" data-a="especial">Agregar fecha especial</button>${adm ? '<button data-a="horarios">Editar días habituales</button>' : ''}</div>
-  <div class="dos"><section><h3 class="nob">Días habituales</h3>${h.map((x) => `<div class="it"><div><b>${cap(DIA[x.d])}</b> ${x.h} h<br><span class="mut">${x.desde > HOY() ? 'Desde el ' + fL(x.desde) + ', hasta' : 'Hasta'} el ${fL(x.hasta)}</span></div><span>${[x.p && 'Pelota', x.g && 'Gimnasio'].filter(Boolean).join(' + ')}</span></div>`).join('') || '<p class="mut">Sin días cargados.</p>'}${adm ? '' : '<p class="mut" style="margin-top:8px">Los días habituales los carga el admin.</p>'}</section>
+  <div class="ley"><span>${FICHA('p')} Pelota</span><span>${FICHA('g')} Gimnasio</span><span><i style="background:light-dark(#e2e2e2,#3c3c3c)"></i>✓ Cargada</span><span><i style="background:var(--warn);border:1px solid currentColor"></i>Sin cargar</span><span><i style="border:1px solid var(--mut)"></i>Programada</span><span><s>12</s> Suspendida</span><span>★ Especial</span></div>
+  <div class="row"><button class="pri" data-a="especial">Agregar fecha especial</button><button data-a="lamina" data-v="mes">Exportar calendario</button>${adm ? '<button data-a="horarios">Editar días habituales</button>' : ''}</div>
+  <div class="dos"><section><h3 class="nob">Días habituales</h3>${h.map((x) => `<div class="it"><div><b>${cap(DIA[x.d])}</b> ${x.h} h<br><span class="mut">${x.desde > HOY() ? 'Desde el ' + fL(x.desde) + ', hasta' : 'Hasta'} el ${fL(x.hasta)}</span></div><span class="fi larga">${x.p ? FICHA('p') : ''}${x.g ? FICHA('g') : ''}</span></div>`).join('') || '<p class="mut">Sin días cargados.</p>'}${adm ? '' : '<p class="mut" style="margin-top:8px">Los días habituales los carga el admin.</p>'}</section>
   <section><h3 class="nob">Fechas especiales del mes</h3>${
     esp
       .map((s) => {
@@ -490,6 +501,131 @@ function dHorarios() {
       .join('')}${PIE('Guardar días')}</form>`,
   )
 }
+/* ---------- uso de cancha (admin) ---------- */
+function vUso() {
+  U.sem = U.sem || L.lunesDe(HOY())
+  const u = L.usoSemana(S.ses, U.sem, U.ua),
+    ce = (l) =>
+      l
+        .map((o) => {
+          const e = eq(o.s.e)
+          return `<button class="us ${o.k}${o.sus ? ' x' : ''}" data-a="verses" data-v="${o.s.id}" aria-label="${ACT[o.k]}: ${esc(nE(o.s.e))}${o.sus ? ', suspendido' : ''}">${esc(e.cat)} ${RAMA[e.rama].slice(0, 3)}.</button>`
+        })
+        .join('')
+  return `<div class="row"><h2>Uso de cancha</h2><span class="sp"></span><button class="pri" data-a="lamina" data-v="uso">Exportar</button></div>
+  <div class="fecha"><button data-a="sem" data-v="-1" aria-label="Semana anterior">◀</button><h2>Del ${fC(u.dias[0])} al ${fC(u.dias[6])}</h2><button data-a="sem" data-v="1" aria-label="Semana siguiente">▶</button></div>
+  <div class="row"><div class="seg" role="group" aria-label="Actividad">${[
+    ['pg', 'Todo'],
+    ['p', 'Pelota'],
+    ['g', 'Gimnasio'],
+  ]
+    .map(([v, t]) => `<button data-a="usoact" data-v="${v}" aria-pressed="${U.ua == v}">${t}</button>`)
+    .join('')}</div><button data-a="sem" data-v="0">Esta semana</button></div>
+  ${
+    u.horas.length
+      ? `<table class="uso"><thead><tr><th>Hora</th>${u.dias.map((f) => `<th class="${f == HOY() ? 'hoy' : ''}">${DC[D(f).getDay()]} ${fC(f)}</th>`).join('')}</tr></thead><tbody>${u.horas
+          .map(
+            (h) =>
+              `<tr><th>${h}</th>${u.dias
+                .map((f) => {
+                  const l = u.celda(h, f)
+                  return `<td class="${u.juntos(l) ? 'jun' : ''}">${ce(l)}</td>`
+                })
+                .join('')}</tr>`,
+          )
+          .join('')}</tbody></table>
+  <div class="usom">${u.dias
+    .map((f) => {
+      const hs = u.horas.map((h) => [h, u.celda(h, f)]).filter(([, l]) => l.length)
+      return `<section><h3 class="nob">${fD(f)}</h3>${hs.map(([h, l]) => `<div class="uh ${u.juntos(l) ? 'jun' : ''}"><b>${h}</b><div>${ce(l)}</div></div>`).join('') || '<p class="mut">Libre</p>'}</section>`
+    })
+    .join('')}</div>`
+      : '<div class="nota">No hay entrenamientos esta semana.</div>'
+  }
+  <div class="ley"><span>${FICHA('p')} Pelota</span><span>${FICHA('g')} Gimnasio</span><span><i style="background:var(--warn);border:1px solid currentColor"></i>Más de un equipo con pelota a la misma hora</span><span><s>Equipo</s> Suspendido</span></div>
+  <p class="mut">Muestra la hora de inicio. Tocá un equipo para ver su lista.</p>`
+}
+
+/* ---------- exportar calendario ---------- */
+const meses = () => {
+  const l = [],
+    fin = mas(HOY(), 330).slice(0, 7)
+  for (let f = D(M.inicioTemporada().slice(0, 7) + '-01'); iso(f).slice(0, 7) <= fin; f.setMonth(f.getMonth() + 1))
+    l.push(iso(f).slice(0, 7))
+  if (!l.includes(X.mes)) l.push(X.mes)
+  return l.sort()
+}
+const X = { que: 'mes', mes: '', lista: [], n: 0 }
+function dLamina(que) {
+  X.que = que
+  X.mes = que == 'uso' ? mas(U.sem, 3).slice(0, 7) : U.mes
+  X.alc = que == 'uso' ? 'sem' : ''
+  const cual = (m) => cap(MES[+m.slice(5) - 1]) + ' ' + m.slice(0, 4)
+  abrir(
+    `<div class="c"><h2>${que == 'uso' ? 'Exportar uso de cancha' : 'Exportar calendario'}</h2><p class="mut">${que == 'uso' ? 'Todos los equipos, por semana.' : esc(nE(U.eq)) + '. Muestra días, horarios y actividad, sin asistencias.'}</p>
+    <div class="g2">${que == 'uso' ? `<label>Período<select id="la-alc"><option value="sem">Semana del ${fC(U.sem)}</option><option value="mes">Mes completo</option></select></label>` : ''}<label id="la-mesl" ${que == 'uso' ? 'hidden' : ''}>Mes<select id="la-mes">${meses()
+      .map((m) => `<option value="${m}" ${m == X.mes ? 'selected' : ''}>${cual(m)}</option>`)
+      .join('')}</select></label></div>
+    <div id="la-ver" class="ver"><p class="mut">Preparando…</p></div>
+    <div class="row"><button class="pri" data-a="bajarlam" data-v="pdf">PDF</button><button data-a="bajarlam" data-v="png">PNG</button><button data-a="bajarlam" data-v="jpg">JPG</button>${puedeCompartir() ? '<button data-a="compartir">Compartir</button>' : ''}<button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
+    1,
+  )
+  armarLamina()
+}
+// Compartir abre WhatsApp y otras apps del teléfono con la imagen lista.
+const puedeCompartir = () => {
+  try {
+    return !!navigator.canShare?.({ files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] })
+  } catch {
+    return false
+  }
+}
+async function armarLamina() {
+  const n = ++X.n
+  X.lista = []
+  X.foto = null
+  $$('[data-a=bajarlam],[data-a=compartir]').forEach((b) => (b.disabled = true))
+  try {
+    const desde = X.alc == 'sem' ? U.sem : L.lunesDe(X.mes + '-01')
+    if (desde < S.desde && hayAntes()) await M.ampliar(desde)
+    const pie = PRUEBA ? 'Datos de prueba' : '',
+      l =
+        X.que == 'mes'
+          ? [await L.laminaMes({ escudo: ESC, titulo: nE(U.eq), mes: X.mes, sesiones: sesEq(U.eq), pie })]
+          : await Promise.all(
+              (X.alc == 'sem' ? [U.sem] : L.semanasDelMes(X.mes)).map((lunes) =>
+                L.laminaSemana({ escudo: ESC, sesiones: S.ses, lunes, act: U.ua, equipo: eq, pie }),
+              ),
+            )
+    const foto = await L.aArchivo(L.apilar(l), 'jpg')
+    if (n != X.n || !$('#la-ver')) return
+    X.lista = l
+    X.foto = foto
+    $('#la-ver').innerHTML = ''
+    l.forEach((c) => $('#la-ver').append(c))
+    $$('[data-a=bajarlam],[data-a=compartir]').forEach((b) => (b.disabled = false))
+  } catch (e) {
+    console.warn(e)
+    if (n == X.n && $('#la-ver'))
+      $('#la-ver').innerHTML = '<p class="dan">No se pudo armar la lámina. Probá de nuevo.</p>'
+  }
+}
+const nombreLamina = (t) =>
+  norm(
+    X.que == 'mes'
+      ? `calendario-${nE(U.eq)}-${X.mes}`
+      : `uso-${U.ua == 'g' ? 'gimnasio' : U.ua == 'p' ? 'cancha' : 'cancha-gimnasio'}-${X.alc == 'sem' ? U.sem : X.mes}`,
+  ).replace(/[^a-z0-9]+/g, '-') +
+  '.' +
+  t
+function descargar(data, n) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(data)
+  a.download = n
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5e3)
+}
+
 /* ---------- jugadores ---------- */
 function vJug() {
   const adm = U.rol == 'adm'
@@ -1228,6 +1364,42 @@ const A_ = {
       ACT[v] + ' reactivado.',
     )
   },
+  sem(v) {
+    U.sem = +v ? mas(U.sem, 7 * v) : L.lunesDe(HOY())
+    cuerpo()
+    if (U.sem < S.desde && hayAntes()) M.ampliar(U.sem)
+  },
+  usoact(v) {
+    U.ua = v
+    cuerpo()
+  },
+  verses(v) {
+    U.eq = S.ses.find((s) => s.id == v).e
+    U.mes = v.split('|')[1].slice(0, 7)
+    A_.dia(v)
+  },
+  lamina(v) {
+    dLamina(v)
+  },
+  async bajarlam(v, b) {
+    b.disabled = true
+    try {
+      const n = nombreLamina(v)
+      descargar(v == 'pdf' ? await L.aPdf(X.lista) : v == 'jpg' ? X.foto : await L.aArchivo(L.apilar(X.lista), v), n)
+      toast('Archivo listo: ' + n)
+    } catch (e) {
+      console.warn(e)
+      toast('No se pudo generar el archivo. Probá de nuevo.')
+    }
+    b.disabled = false
+  },
+  async compartir() {
+    try {
+      await navigator.share({ files: [new File([X.foto], nombreLamina('jpg'), { type: 'image/jpeg' })] })
+    } catch (e) {
+      if (e.name != 'AbortError') toast('No se pudo compartir. Bajá el JPG y mandalo desde la galería.')
+    }
+  },
   async mes(v) {
     const [y, m] = U.mes.split('-').map(Number)
     U.mes = iso(new Date(y, m - 1 + +v, 1)).slice(0, 7)
@@ -1561,6 +1733,15 @@ document.addEventListener('change', (e) => {
   if (t.id == 'rp') {
     RP = t.value
     dExp()
+  }
+  if (t.id == 'la-mes') {
+    X.mes = t.value
+    armarLamina()
+  }
+  if (t.id == 'la-alc') {
+    X.alc = t.value
+    $('#la-mesl').hidden = X.alc == 'sem'
+    armarLamina()
   }
   if (t.dataset.cambia) dJug(t.dataset.cambia, t.value)
 })
