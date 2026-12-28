@@ -44,7 +44,7 @@ No hay claves secretas: los valores de `src/config.js` son públicos por diseño
 
 1. En Jugadores > Pedir fotos, un admin abre la carga y copia el mensaje con el link `/foto`.
 2. Cada jugador (o su madre, padre o tutor) pone DNI, nombre y apellido. Si coinciden con la ficha, sube la foto y deja su autorización.
-3. La foto aparece en Jugadores para aprobar. Recién ahí se ve en las listas.
+3. La foto queda pendiente. Cuando el entrenador de ese equipo entra a la app, le salta un aviso para aprobarla o rechazarla. Si lo deja para más tarde, sigue en Jugadores y vuelve a saltar en el próximo ingreso. Recién aprobada se ve en las listas. El admin también puede aprobar, desde Jugadores.
 4. Al terminar, conviene cerrar la carga.
 
 El link solo dice si los datos coinciden: no muestra datos de nadie. Compara el primer nombre y el primer apellido, sin importar acentos ni mayúsculas. Las fotos se guardan achicadas dentro de Firestore, porque Firebase Storage pide un plan pago.

@@ -181,6 +181,9 @@ dlg.addEventListener('close', () => {
     resolver = null
     r(null)
   }
+  // El minuto para avisar empieza al terminar de elegir el equipo.
+  if (U.ingreso) U.ingreso = Date.now()
+  avisarFotos()
 })
 const preguntar = (t, m, ops) =>
   new Promise((r) => {
@@ -655,8 +658,8 @@ function listaJug() {
     f = adm ? U.fj : U.eq
   const l = S.jug.filter((j) => (!f || enEq(j, f)) && coincide(j, U.q)).sort((a, b) => nJ(a).localeCompare(nJ(b)))
   $('#lj').innerHTML =
-    (S.fotos.length
-      ? `<div class="nota w row"><span><b>${S.fotos.length} ${S.fotos.length == 1 ? 'foto espera' : 'fotos esperan'} aprobación.</b></span><button data-a="revisar">Revisar</button></div>`
+    (porRevisar().length
+      ? `<div class="nota w row"><span><b>${porRevisar().length} ${porRevisar().length == 1 ? 'foto espera' : 'fotos esperan'} aprobación.</b></span><button data-a="revisar">Revisar</button></div>`
       : '') +
     `<p class="mut">${l.length} ${l.length == 1 ? 'jugador' : 'jugadores'}</p>` +
     l
@@ -805,18 +808,42 @@ function dLinkFotos() {
 }
 const mensajeFotos = () =>
   `¡Hola! Para tomar lista más fácil necesitamos tu foto. Entrá acá, poné tu DNI, nombre y apellido, y subila: ${linkFotos()}\nSi el jugador es menor de 18, la tiene que mandar su madre, padre o tutor.`
+// El admin ve las de todo el club; el entrenador, las de sus equipos.
+const porRevisar = () => {
+  const mios = new Set(misEq().map((e) => e.id))
+  return S.fotos.filter((f) => S.jug.find((j) => j.id == f.id)?.todos.some((e) => mios.has(e)))
+}
+// Al entrar, el entrenador ve las fotos que esperan su aprobación. Una vez por ingreso,
+// y solo durante el primer minuto, para no interrumpir mientras toma lista.
+function avisarFotos() {
+  if (!U.ingreso || S.fase != 'dentro' || !U.u) return
+  if (Date.now() - U.ingreso > 60000) return (U.ingreso = 0)
+  if (U.rol != 'ent' || dlg.open || sucio() || !porRevisar().length) return
+  U.ingreso = 0
+  dRevisar()
+}
+// Volver a la app después de un rato también cuenta como ingreso.
+let oculta = 0
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) oculta = Date.now()
+  else if (oculta && Date.now() - oculta > 30 * 60000) {
+    U.ingreso = Date.now()
+    avisarFotos()
+  }
+})
 function dRevisar() {
-  if (!S.fotos.length) {
+  const l = porRevisar()
+  if (!l.length) {
     cerrar()
     return toast('No quedan fotos para revisar.')
   }
   abrir(
-    `<div class="c" id="rv"><h2>Fotos para revisar</h2><p class="mut">Fijate que sea la persona correcta antes de aprobar.</p>${S.fotos
+    `<div class="c" id="rv"><h2>${l.length == 1 ? 'Hay 1 foto para aprobar' : `Hay ${l.length} fotos para aprobar`}</h2><p class="mut">Fijate que sea la persona correcta. Hasta que la apruebes, no se ve en las listas.</p>${l
       .map((f) => {
         const j = S.jug.find((x) => x.id == f.id)
         return `<div class="it"><span class="foto xl">${esFoto(f.foto) ? `<img src="${f.foto}" alt="Foto enviada">` : ''}</span><div><b>${esc(nJ(j))}</b><br><span class="mut">${j.todos.map((e) => esc(nE(e))).join(', ')}<br>Autorizó ${esc(f.quien)}, ${fL(f.el)}${j.mini ? '<br>Reemplaza a la foto actual' : ''}</span></div><div class="row"><button class="pri" data-a="aprobar" data-v="${j.id}">Aprobar</button><button class="dan" data-a="rechazar" data-v="${j.id}">Rechazar</button></div></div>`
       })
-      .join('')}<div class="row"><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
+      .join('')}<div class="row"><button class="lnk" data-a="cerrar">Más tarde</button></div></div>`,
     1,
   )
 }
@@ -2043,6 +2070,7 @@ function repintar() {
   const nuevo = !U.u
   U.u = S.yo
   if (nuevo) {
+    U.ingreso = Date.now()
     U.rol = U.u.adm && !S.equipos.some((e) => U.u.eqs.includes(e.id)) ? 'adm' : 'ent'
     U.tab = TABS[U.rol][0][0]
     U.fil = null
@@ -2081,5 +2109,9 @@ else pintar()
 if (!esPaginaFoto())
   M.iniciar(() => {
     if (dlg.open && S.fase == 'dentro') U.atrasada = true
-    else repintar()
+    else {
+      repintar()
+      // Después de pintar: si hay que elegir equipo, esa pregunta va primero.
+      setTimeout(avisarFotos)
+    }
   })
