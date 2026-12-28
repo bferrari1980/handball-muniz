@@ -124,7 +124,9 @@ export async function cargarEjemplo(clave, contar) {
 
   ;['Mayores A', 'Mayores B', 'Juniors', 'Juveniles'].forEach((cat, i) =>
     ['F', 'M'].forEach((rama, k) => {
-      const e = (id[i + rama] = M.nuevoId())
+      // Si ya crearon ese equipo y está vacío, se usa ese.
+      const ya = M.S.equipos.find((q) => q.cat === cat && q.rama === rama && !q.hor?.length)
+      const e = (id[i + rama] = ya?.id || M.nuevoId())
       const b = k ? [dw + 1, dw + 3, dw + 5] : [dw, dw + 2, dw + 4]
       const h = ['19:00', '20:30', '21:00', '18:00'][equipos.length % 4]
       const hor = b.map((d, j) => ({ d: d % 7, h, p: j !== 2, g: j !== 1, desde: ini, hasta: mas(hoy, 90) }))
