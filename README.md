@@ -11,6 +11,7 @@ App web para tomar asistencia a entrenamientos (pelota y gimnasio), con usuarios
 | Archivo | Qué tiene |
 |---|---|
 | `src/config.js` | A qué proyecto de Firebase se conecta cada link: el del club o el de prueba |
+| `src/inicio.js` | Arranque: si el link todavía no tiene base, muestra un aviso |
 | `firestore.rules` | Permisos: quién puede leer y escribir cada cosa |
 | `src/datos.js` | Conexión con Firebase |
 | `src/modelo.js` | Estructura de la base y operaciones |

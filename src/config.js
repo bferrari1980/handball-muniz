@@ -15,8 +15,9 @@ const ENSAYO = {
 const CLUB = null
 
 // PRUEBA muestra el aviso de base de prueba y permite cargar datos de ejemplo.
+// El link definitivo nunca usa la base de prueba: sin la del club, no se conecta a ninguna.
 export const elegir = (host, club) => {
-  const prueba = !club || /ensayo|^localhost$|^127\.0\.0\.1$/.test(host)
+  const prueba = /ensayo|^localhost$|^127\.0\.0\.1$/.test(host)
   return { firebaseConfig: prueba ? ENSAYO : club, PRUEBA: prueba }
 }
 export const { firebaseConfig, PRUEBA } = elegir(location.hostname, CLUB)
