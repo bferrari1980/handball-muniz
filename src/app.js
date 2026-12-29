@@ -105,7 +105,6 @@ const estado = (s) => {
         : 'fut'
       : 'ok'
 }
-const hayAntes = () => M.inicioTemporada() < S.desde
 const habituales = (e) =>
   (eq(e)?.hor || [])
     .filter((h) => h.hasta >= HOY())
@@ -288,9 +287,11 @@ function avisoArriba() {
     off = !navigator.onLine,
     t = off
       ? 'Sin conexión. Podés seguir tomando lista: se guarda cuando vuelva la señal.'
-      : PRUEBA
-        ? 'Base de prueba. No cargues datos reales.'
-        : ''
+      : S.sinRespuesta
+        ? 'La base no responde. Ves lo último guardado en este dispositivo. Probá de nuevo en un rato.'
+        : PRUEBA
+          ? 'Base de prueba. No cargues datos reales.'
+          : ''
   a.hidden = !t
   a.innerHTML = t ? `<div class="wrap"><span>${t}</span></div>` : ''
 }
@@ -365,7 +366,7 @@ function vLista() {
     dis = !ed || fut || !viva.length
   const pv = pendientes()
   return `<div class="lp"><div class="lado st">${pv.length ? `<button class="pv" data-a="pendientes"><span><b>${pv.length == 1 ? '1 lista pendiente' : pv.length + ' pendientes'}</b> · ${pv.length == 1 ? '' : 'la primera '}${vence(pv[0].f)}</span><span aria-hidden="true">›</span></button>` : ''}
-  <div class="fecha"><button data-a="mover" data-v="-1" aria-label="Entrenamiento anterior" ${i || hayAntes() ? '' : 'disabled'}>◀</button><div><h2>${fD(s.f)}</h2><p>${horario(s)}${s.f == HOY() ? ' <span class="tag">Hoy</span>' : ''}${s.t == 'x' ? ` <span class="tag">Especial: ${esc(s.tit)}</span>` : ''}</p></div><button data-a="mover" data-v="1" aria-label="Entrenamiento siguiente" ${i < l.length - 1 ? '' : 'disabled'}>▶</button></div>
+  <div class="fecha"><button data-a="mover" data-v="-1" aria-label="Entrenamiento anterior" ${i || M.hayAntes([U.eq]) ? '' : 'disabled'}>◀</button><div><h2>${fD(s.f)}</h2><p>${horario(s)}${s.f == HOY() ? ' <span class="tag">Hoy</span>' : ''}${s.t == 'x' ? ` <span class="tag">Especial: ${esc(s.tit)}</span>` : ''}</p></div><button data-a="mover" data-v="1" aria-label="Entrenamiento siguiente" ${i < l.length - 1 ? '' : 'disabled'}>▶</button></div>
   ${!ed ? `<div class="nota">Pasaron más de ${PLAZO} días. Podés ver la lista, pero los cambios los hace un admin.</div>` : fut ? '<div class="nota">Este entrenamiento todavía no pasó. Ya lo podés suspender si no se va a hacer.</div>' : ''}
   ${A.filter((c) => s[c].e == 'sus')
     .map(
@@ -718,23 +719,25 @@ async function armarLamina() {
   }
   try {
     const desde = X.alc == 'sem' ? U.sem : L.lunesDe(X.mes + '-01')
-    if (desde < S.desde && hayAntes()) await M.ampliar(desde)
+    await M.ampliar(desde, X.que == 'mes' ? [U.eq] : null)
     const pie = PRUEBA ? 'Datos de prueba' : '',
       l =
         X.que == 'mes'
           ? [await L.laminaMes({ escudo: ESC, titulo: nE(U.eq), mes: X.mes, sesiones: sesEq(U.eq), act: X.act, pie })]
-          : await Promise.all(
-              (X.alc == 'sem' ? [U.sem] : L.semanasDelMes(X.mes)).map((lunes) =>
-                L.laminaSemana({
-                  escudo: ESC,
-                  sesiones: S.ses,
-                  lunes,
-                  act: X.act,
-                  equipos: X.act == 'pg' ? elegidas() : S.todos,
-                  pie,
-                }),
-              ),
-            )
+          : (
+              await Promise.all(
+                (X.alc == 'sem' ? [U.sem] : L.semanasDelMes(X.mes)).map((lunes) =>
+                  L.laminasSemana({
+                    escudo: ESC,
+                    sesiones: S.ses,
+                    lunes,
+                    act: X.act,
+                    equipos: X.act == 'pg' ? elegidas() : S.todos,
+                    pie,
+                  }),
+                ),
+              )
+            ).flat()
     const foto = await L.aArchivo(L.apilar(l), 'jpg')
     if (n != X.n || !$('#la-ver')) return
     X.lista = l
@@ -1084,6 +1087,10 @@ function vTab() {
     .join('')}</div><div id="res" class="st"></div>`
 }
 function dibujar() {
+  if (M.hayAntes(deFiltro(), U.fil.d)) {
+    $('#res').innerHTML = '<p class="mut">Cargando las listas de ese período…</p>'
+    return
+  }
   const F = U.fil,
     R = calc(F),
     A = [...F.a],
@@ -1429,17 +1436,30 @@ async function bajar(t) {
       d.text(`${ACT[c]}: ${pt(pct(...r.R.tot[c]))} de asistencia`, 20 + i * 70, y)
     })
     y += 7
-    for (const [e, o] of r.R.eq) {
-      d.text(nE(e), 14, y + 3)
+    // Hasta 14 equipos entran en una columna; con más, van en dos, y con más de 28 sigue en otra hoja.
+    const POR = 14,
+      equipos = [...r.R.eq],
+      dos = equipos.length > POR,
+      esc1 = dos ? 0.7 : 1.5,
+      y0 = y
+    equipos.forEach(([e, o], n) => {
+      const k = n % (2 * POR)
+      if (n && !k) {
+        d.addPage()
+        y = 16
+      }
+      const x = 14 + (k >= POR ? 138 : 0),
+        yy = (n < 2 * POR ? y0 : 16) + (k % POR) * 11
+      d.text(nE(e), x, yy + 3)
       r.A.forEach((c, i) => {
         const v = pct(...o[c])
-        d.setFillColor(...C[c]).rect(70, y + i * 4 - 0.5, Math.max(0.1, (v || 0) * 1.5), 3, 'F')
+        d.setFillColor(...C[c]).rect(x + 46, yy + i * 4 - 0.5, Math.max(0.1, (v || 0) * esc1), 3, 'F')
         d.setFontSize(8)
-          .text(pt(v), 72 + (v || 0) * 1.5, y + i * 4 + 2)
+          .text(pt(v), x + 48 + (v || 0) * esc1, yy + i * 4 + 2)
           .setFontSize(10)
       })
-      y += 11
-    }
+      y = Math.max(y, yy + 11)
+    })
     autoTable(d, {
       startY: y + 3,
       head: [r.colsV],
@@ -1558,6 +1578,11 @@ const A_ = {
   },
   async rol(v) {
     if (v == U.rol || !(await puedeSalir())) return
+    if (v == 'adm') {
+      const t = setTimeout(() => toast('Cargando todos los equipos…'), 400)
+      await M.verTodo()
+      clearTimeout(t)
+    }
     U.rol = v
     U.tab = TABS[v][0][0]
     if (v == 'ent' && !misEq().some((e) => e.id == U.eq)) U.eq = misEq()[0].id
@@ -1597,8 +1622,8 @@ const A_ = {
     if (!(await puedeSalir())) return
     let l = sesEq(U.eq),
       i = l.findIndex((s) => s.id == U.sid)
-    if (!i && v < 0 && hayAntes()) {
-      await M.ampliar(mas(S.desde, -60))
+    if (!i && v < 0 && M.hayAntes([U.eq])) {
+      if (!(await bajarViejas(mas(M.desdeDe(U.eq), -60), [U.eq]))) return
       l = sesEq(U.eq)
       i = l.findIndex((s) => s.id == U.sid)
     }
@@ -1670,7 +1695,7 @@ const A_ = {
   sem(v) {
     U.sem = +v ? mas(U.sem, 7 * v) : L.lunesDe(HOY())
     cuerpo()
-    if (U.sem < S.desde && hayAntes()) M.ampliar(U.sem)
+    bajarViejas(U.sem)
   },
   usoact(v) {
     U.ua = v
@@ -1708,7 +1733,10 @@ const A_ = {
   },
   async fper(v) {
     Fi.per = v
-    if (v == 'temp' && hayAntes()) await M.ampliar(M.inicioTemporada())
+    if (v == 'temp') {
+      const ids = S.jug.find((j) => j.id == Fi.id).eqs.map((x) => x.e)
+      await bajarViejas(M.inicioTemporada(ids), ids)
+    }
     if ($('#ficha')) pintarFicha()
   },
   lesion(v) {
@@ -1745,7 +1773,10 @@ const A_ = {
   linkfotos: dLinkFotos,
   async abrirfotos(v, b) {
     await conBoton(b, async () => {
-      if (v) await M.prepararLinks()
+      if (v) {
+        await M.verTodo()
+        await M.prepararLinks()
+      }
       await M.abrirFotos(!!v)
       S.fotosAbierto = !!v
       dLinkFotos()
@@ -1782,10 +1813,7 @@ const A_ = {
     const [y, m] = U.mes.split('-').map(Number)
     U.mes = iso(new Date(y, m - 1 + +v, 1)).slice(0, 7)
     cuerpo()
-    if (U.mes + '-01' < S.desde && hayAntes()) {
-      await M.ampliar(U.mes + '-01')
-      cuerpo()
-    }
+    await bajarViejas(U.mes + '-01', [U.eq])
   },
   especial: dEspecial,
   horarios: dHorarios,
@@ -1824,8 +1852,8 @@ const A_ = {
     dibujar()
     scrollTo(0, y)
   },
-  exportar() {
-    dExp()
+  async exportar() {
+    if (await traer()) dExp()
   },
   async bajar(v, b) {
     b.disabled = true
@@ -1887,11 +1915,31 @@ const A_ = {
     guardarYAvisar(M.olvide(u.mail), 'Mail enviado a ' + u.mail + '. Que revise también el spam.')
   },
 }
-const traer = async () => {
-  if (U.fil && U.fil.d < S.desde && hayAntes()) {
-    await M.ampliar(U.fil.d)
-    if (U.tab == 'tab') dibujar()
+// Listas anteriores al último mes. Devuelve false si no se pudieron bajar.
+async function bajarViejas(f, ids) {
+  if (!M.hayAntes(ids, f)) return true
+  try {
+    await M.ampliar(f, ids)
+    return true
+  } catch (e) {
+    toast(queja(e))
+    return false
   }
+}
+// Equipos que alcanzan los filtros del tablero.
+const deFiltro = () => {
+  const F = U.fil
+  return misEq()
+    .filter((e) => (!F.e || e.id == F.e) && (!F.r || e.rama == F.r))
+    .map((e) => e.id)
+}
+// Con el tramo a medio bajar no se muestran porcentajes: serían incompletos.
+const traer = async () => {
+  if (!U.fil || !M.hayAntes(deFiltro(), U.fil.d)) return true
+  const ok = await bajarViejas(U.fil.d, deFiltro())
+  if (!ok) U.fil.d = S.desde
+  if (U.tab == 'tab') cuerpo()
+  return ok
 }
 // Bloquea el botón mientras se guarda y muestra el error en el formulario.
 async function conBoton(btn, fn) {
@@ -2133,7 +2181,7 @@ document.addEventListener('change', (e) => {
     if (m == 'r' && U.fil.e && t.value && eq(U.fil.e).rama != t.value) U.fil.e = ''
     if ('er'.includes(m)) cuerpo()
     else dibujar()
-    if (m == 'd') traer()
+    if ('der'.includes(m)) traer()
   }
   if (t.id == 'jf') {
     U.fj = t.value
@@ -2175,6 +2223,7 @@ addEventListener('beforeunload', (e) => {
 /* ---------- cambios que llegan de la base ---------- */
 let firma = ''
 function repintar() {
+  avisoArriba()
   if (S.fase != 'dentro') {
     U.u = null
     firma = ''

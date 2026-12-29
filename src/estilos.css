@@ -731,6 +731,10 @@ dialog .c {
     500 15px Barlow,
     sans-serif;
 }
+.op .mut {
+  color: inherit;
+  opacity: 0.9;
+}
 .op[aria-current='true'] {
   outline: 3px solid var(--ink);
   outline-offset: 2px;

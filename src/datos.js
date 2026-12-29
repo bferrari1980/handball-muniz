@@ -17,6 +17,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   where,
@@ -70,7 +71,11 @@ export const leer = async (ruta) => {
   const d = await getDoc(doc(db, ruta))
   return d.exists() ? { ...d.data(), id: d.id } : null
 }
-export const listar = async (ruta) => (await getDocs(collection(db, ruta))).docs.map((d) => ({ ...d.data(), id: d.id }))
+const filas = (s) => s.docs.map((d) => ({ ...d.data(), id: d.id }))
+export const listar = async (ruta) => filas(await getDocs(collection(db, ruta)))
+// Un tramo de fechas, una sola vez. Sin conexión falla: no muestra un historial incompleto.
+export const tramo = async (ruta, desde, hasta) =>
+  filas(await getDocsFromServer(query(collection(db, ruta), where('f', '>=', desde), where('f', '<', hasta))))
 export const escucharDoc = (ruta, fn, error) =>
   onSnapshot(
     doc(db, ruta),
@@ -80,8 +85,16 @@ export const escucharDoc = (ruta, fn, error) =>
 export const escuchar = (ruta, desde, fn, error) =>
   onSnapshot(
     desde ? query(collection(db, ruta), where('f', '>=', desde)) : collection(db, ruta),
-    (s) => fn(s.docs.map((d) => ({ ...d.data(), id: d.id }))),
+    (s) => fn(filas(s)),
     error,
+  )
+// Avisa si lo que se ve viene de la base (true) o solo de la copia guardada en el dispositivo.
+export const escucharConexion = (ruta, fn) =>
+  onSnapshot(
+    doc(db, ruta),
+    { includeMetadataChanges: true },
+    (d) => fn(!d.metadata.fromCache),
+    () => fn(false),
   )
 
 // Todas las escrituras pasan por acá: o entran todas, o ninguna.

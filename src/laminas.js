@@ -238,9 +238,9 @@ export const TITULO = { p: 'Uso de cancha', g: 'Uso de gimnasio', pg: 'Entrenami
 
 // Cancha o gimnasio: grilla de media hora, para ver qué está libre.
 // Las dos juntas: filas por categoría, como ayuda memoria.
-export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie }) {
+async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie, parte = '' }) {
   const u = usoSemana(sesiones, lunes, act)
-  const { c, x } = await hoja(escudo, TITULO[act], `Del ${fC(u.dias[0])} al ${fL(u.dias[6])}`, pie, act)
+  const { c, x } = await hoja(escudo, TITULO[act] + parte, `Del ${fC(u.dias[0])} al ${fL(u.dias[6])}`, pie, act)
   const equipo = (id) => equipos.find((q) => q.id === id)
   const nombre = (id) => {
     const e = equipo(id)
@@ -353,17 +353,40 @@ export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie 
   return c
 }
 
+// Por categoría, con muchos equipos la letra no se leería: se reparte en varias hojas.
+export async function laminasSemana(o) {
+  if (o.act !== 'pg') return [await laminaSemana(o)]
+  const u = usoSemana(o.sesiones, o.lunes, o.act)
+  const l = o.equipos.filter((e) => u.equipos.includes(e.id))
+  const alto = l.reduce((t, e) => t + 16 + 34 * Math.max(1, ...u.dias.map((f) => u.deEquipo(e.id, f).length)), 0)
+  const hojas = Math.max(1, Math.ceil(alto / (H - 84 - 262)))
+  if (hojas === 1) return [await laminaSemana(o)]
+  const por = Math.ceil(l.length / hojas)
+  return Promise.all(
+    Array.from({ length: Math.ceil(l.length / por) }, (_, i) => i).map((i) =>
+      laminaSemana({
+        ...o,
+        equipos: l.slice(i * por, (i + 1) * por),
+        parte: ` (${i + 1} de ${Math.ceil(l.length / por)})`,
+      }),
+    ),
+  )
+}
+
 export const aArchivo = (c, tipo) =>
   new Promise((ok) => c.toBlob(ok, tipo === 'png' ? 'image/png' : 'image/jpeg', 0.92))
 
-// Varias semanas en una sola imagen, una debajo de la otra.
+// Varias hojas en una sola imagen, una debajo de la otra. Los iPhone no pasan de unos 16 millones de píxeles.
 export function apilar(l) {
   if (l.length === 1) return l[0]
+  const e = Math.min(1, Math.sqrt(16e6 / (W * H * l.length)))
+  const w = Math.floor(W * e)
+  const h = Math.floor(H * e)
   const c = document.createElement('canvas')
-  c.width = W
-  c.height = H * l.length
+  c.width = w
+  c.height = h * l.length
   const x = c.getContext('2d')
-  l.forEach((h, i) => x.drawImage(h, 0, i * H))
+  l.forEach((q, i) => x.drawImage(q, 0, i * h, w, h))
   return c
 }
 

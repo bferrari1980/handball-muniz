@@ -17,12 +17,33 @@ try {
     n = g.n
   }
 } catch {}
-const persistir = () => sessionStorage.setItem(K, JSON.stringify({ docs: [...docs], cuentas: [...cuentas], ses, n }))
+// Carga grande para medir: la prueba deja los datos en window.__semilla antes de abrir la app.
+if (window.__semilla) {
+  docs = new Map(Object.entries(window.__semilla.docs))
+  cuentas = new Map(Object.entries(window.__semilla.cuentas))
+}
+const persistir = () =>
+  window.__semilla || sessionStorage.setItem(K, JSON.stringify({ docs: [...docs], cuentas: [...cuentas], ses, n }))
 const emitir = () => {
   persistir()
   ;[...escuchas].forEach((f) => f())
 }
 const pronto = (f) => setTimeout(f, 0)
+
+// Cuenta como cobra Firestore: un documento, una lectura; una consulta sin resultados, una.
+// Las escuchas cobran todo al empezar y después solo lo que cambia. Aparte, las reglas leen el usuario.
+const cobro = (window.__cobro = { lecturas: 0, reglas: 0, consultas: 0, escrituras: 0, escuchas: 0, det: {} })
+const cobrar = (r, n) => {
+  cobro.lecturas += n
+  const k = r.replace(/^(equipos|jugadores)\/[^/]+(?=\/)/, '$1/*').replace(/^(\w+)\/[^*/]+$/, '$1/x')
+  cobro.det[k] = (cobro.det[k] || 0) + n
+}
+const cobrarConsulta = (r, n) => {
+  cobrar(r, Math.max(1, n))
+  cobro.consultas++
+  cobro.reglas++
+  return null
+}
 
 export const alCambiarSesion = (fn) => {
   enSesion = fn
@@ -57,37 +78,75 @@ export const salir = async () => {
   persistir()
   location.reload()
 }
-export const leer = async (r) => (docs.has(r) ? { ...clon(docs.get(r)), id: r.split('/').pop() } : null)
-const poner = (dar) => {
-  let antes
+export const leer = async (r) =>
+  cobrarConsulta(r, 1) || (docs.has(r) ? { ...clon(docs.get(r)), id: r.split('/').pop() } : null)
+const vistas = new Set()
+const poner = (r, dar, clave = r) => {
+  let antes = null
   const f = () => {
-    const [k, fn] = dar()
-    if (k !== antes) {
-      antes = k
-      pronto(fn)
+    const [l, fn] = dar()
+    const ahora = new Map(l.map((d) => [d.id, JSON.stringify(d)]))
+    const nuevos = [...ahora].filter(([k, d]) => antes?.get(k) !== d).length
+    if (antes && !nuevos && antes.size === ahora.size) return
+    if (!antes) {
+      // La misma consulta reabierta antes de 30 minutos solo cobra lo que cambió.
+      cobrarConsulta(r, vistas.has(clave) ? 0 : l.length)
+      vistas.add(clave)
+      cobro.escuchas++
+    } else if (nuevos) {
+      cobrar(r, nuevos)
+      cobro.reglas++
     }
+    antes = ahora
+    pronto(fn)
   }
   escuchas.push(f)
   f()
-  return () => (escuchas = escuchas.filter((x) => x !== f))
+  return () => {
+    cobro.escuchas--
+    escuchas = escuchas.filter((x) => x !== f)
+  }
 }
-export const listar = async (r) =>
+const de = (r, desde, hasta) =>
   [...docs]
-    .filter(([k]) => k.startsWith(r + '/') && !k.slice(r.length + 1).includes('/'))
+    .filter(
+      ([k, d]) =>
+        k.startsWith(r + '/') &&
+        !k.slice(r.length + 1).includes('/') &&
+        (!desde || d.f >= desde) &&
+        (!hasta || d.f < hasta),
+    )
     .map(([k, d]) => ({ ...clon(d), id: k.split('/').pop() }))
+export const tramo = async (r, desde, hasta) => {
+  if (window.__sinRed) throw falla('unavailable')
+  return listar(r, desde, hasta)
+}
+export const escucharConexion = (r, fn) => {
+  pronto(() => fn(!window.__caida))
+  return () => {}
+}
+export const listar = async (r, desde, hasta) => {
+  const l = de(r, desde, hasta)
+  cobrarConsulta(r, l.length)
+  return l
+}
 export const escucharDoc = (r, fn) =>
-  poner(() => {
+  poner(r, () => {
     const d = docs.get(r)
-    return [JSON.stringify(d) || 'null', () => fn(d ? { ...clon(d), id: r.split('/').pop() } : null)]
+    const x = d ? { ...clon(d), id: r.split('/').pop() } : null
+    return [x ? [x] : [], () => fn(x)]
   })
 export const escuchar = (r, desde, fn) =>
-  poner(() => {
-    const l = [...docs]
-      .filter(([k, d]) => k.startsWith(r + '/') && !k.slice(r.length + 1).includes('/') && (!desde || d.f >= desde))
-      .map(([k, d]) => ({ ...clon(d), id: k.split('/').pop() }))
-    return [JSON.stringify(l), () => fn(l)]
-  })
+  poner(
+    r,
+    () => {
+      const l = de(r, desde)
+      return [l, () => fn(l)]
+    },
+    r + desde,
+  )
 export const lote = async (ops) => {
+  cobro.escrituras += ops.length
   for (const [op, r, d] of ops) {
     if (op === 'set') docs.set(r, clon(d))
     if (op === 'campos') docs.set(r, { ...docs.get(r), ...clon(d) })

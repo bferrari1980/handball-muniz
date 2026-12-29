@@ -31,7 +31,8 @@ export const S = {
   ses: [],
   fotos: [], // enviadas, sin aprobar
   fotosAbierto: false,
-  desde: mas(HOY(), -45), // desde qué fecha hay listas bajadas
+  desde: mas(HOY(), -31), // desde esta fecha las listas se actualizan solas; lo anterior se baja al pedirlo
+  sinRespuesta: false, // hay internet pero la base no contesta: se ve lo último guardado
   pendientes: 0, // escrituras que todavía no llegaron al servidor
 }
 
@@ -44,6 +45,9 @@ let docs = {}
 let nuevas = {}
 let faltan = new Set()
 let alListo = []
+let viejas = {} // por equipo: { desde, docs: Map }, listas anteriores a S.desde
+let todo = false // si se bajan todos los equipos o solo los propios
+let reloj = 0
 
 export function iniciar(fn) {
   avisar = fn
@@ -58,6 +62,7 @@ export function iniciar(fn) {
       }
       return avisar()
     }
+    cortes.push(vigilar('usuarios/' + u.uid))
     cortes.push(
       db.escucharDoc(
         'usuarios/' + u.uid,
@@ -83,11 +88,33 @@ export function iniciar(fn) {
   })
 }
 
+// Si en 12 segundos la base no contestó (sin cupo o caída), la app lo dice en vez de mostrar datos viejos callada.
+function vigilar(ruta) {
+  let t = 0
+  const poner = (v) => {
+    if (S.sinRespuesta === v) return
+    S.sinRespuesta = v
+    avisar()
+  }
+  const corte = db.escucharConexion(ruta, (ok) => {
+    clearTimeout(t)
+    if (ok) poner(false)
+    else t = setTimeout(() => poner(true), 12000)
+  })
+  return () => {
+    clearTimeout(t)
+    S.sinRespuesta = false
+    corte()
+  }
+}
+
 function cortar() {
   cortes.forEach((f) => f())
   cortes = []
-  cortesEq.forEach((f) => f())
-  cortesEq = []
+  cortesEq.forEach((l) => l.forEach((f) => f()))
+  cortesEq = new Map()
+  viejas = {}
+  todo = false
   firma = ''
   plantel = {}
   docs = {}
@@ -95,7 +122,7 @@ function cortar() {
   S.fotos = []
   S.equipos = S.todos = S.usuarios = S.jug = S.ses = []
 }
-let cortesEq = []
+let cortesEq = new Map() // equipo -> escuchas abiertas
 const error = (e) => console.warn('Lectura rechazada:', e.code || e)
 
 function escucharTodo() {
@@ -115,7 +142,7 @@ function escucharTodo() {
           S.cats = [...new Set(S.equipos.map((e) => e.cat))]
           escucharEquipos()
           faltan.delete('equipos')
-          armar()
+          pedir()
         },
         error,
       ),
@@ -130,7 +157,10 @@ function escucharTodo() {
         error,
       ),
     )
-  } else escucharEquipos(true)
+  } else {
+    escucharEquipos()
+    pedir()
+  }
   if (S.yo.adm && !S.usuarios.length)
     cortes.push(
       db.escuchar(
@@ -145,26 +175,31 @@ function escucharTodo() {
     )
 }
 
-export const visibles = () => S.equipos.filter((e) => S.yo.adm || S.yo.eqs.includes(e.id))
-let escuchados = ''
-function escucharEquipos(forzar) {
+const propios = () => S.equipos.filter((e) => S.yo.eqs.includes(e.id))
+// Un admin que también entrena arranca solo con sus equipos: el resto se baja al pasar a modo admin.
+export const visibles = () => (S.yo.adm && (todo || !propios().length) ? S.equipos : propios())
+function escucharEquipos() {
+  if (S.yo.adm && !propios().length) todo = true
   const ids = visibles().map((e) => e.id)
-  const clave = ids.join() + S.desde
-  if (clave === escuchados && !forzar && cortesEq.length) return
-  escuchados = clave
-  cortesEq.forEach((f) => f())
-  cortesEq = []
-  faltan = new Set([...faltan].filter((k) => k === 'equipos'))
+  for (const [e, l] of cortesEq)
+    if (!ids.includes(e)) {
+      l.forEach((f) => f())
+      cortesEq.delete(e)
+      faltan.delete('p' + e)
+      faltan.delete('s' + e)
+      delete viejas[e]
+    }
   for (const e of ids) {
+    if (cortesEq.has(e)) continue
     faltan.add('p' + e).add('s' + e)
-    cortesEq.push(
+    cortesEq.set(e, [
       db.escuchar(
         `equipos/${e}/plantel`,
         null,
         (l) => {
           plantel[e] = l
           faltan.delete('p' + e)
-          armar()
+          pedir()
         },
         error,
       ),
@@ -174,7 +209,7 @@ function escucharEquipos(forzar) {
         (l) => {
           docs[e] = l
           faltan.delete('s' + e)
-          armar()
+          pedir()
         },
         error,
       ),
@@ -183,25 +218,54 @@ function escucharEquipos(forzar) {
         null,
         (l) => {
           nuevas[e] = l
-          armar()
+          pedir()
         },
         error,
       ),
-    )
+    ])
   }
 }
-
-// Baja listas más viejas cuando hacen falta.
-export async function ampliar(f) {
-  if (f >= S.desde || !visibles().length) return
-  S.desde = f
-  const fin = new Promise((r) => alListo.push(r))
-  escucharEquipos()
-  await fin
+// Al abrir llegan muchas respuestas juntas: se arma una sola vez.
+const pedir = () => {
+  reloj ||= setTimeout(armar, 15)
 }
-export const inicioTemporada = () => {
-  const l = visibles().flatMap((e) => (e.hor || []).map((h) => h.desde))
-  return l.length ? l.sort()[0] : HOY()
+
+// Baja los equipos que falten y espera a tenerlos. Para el modo admin.
+export async function verTodo() {
+  if (todo || !S.yo.adm) return
+  todo = true
+  escucharEquipos()
+  if (!faltan.size) return
+  await new Promise((r) => alListo.push(r))
+}
+
+// Desde qué fecha hay listas bajadas de un equipo.
+export const desdeDe = (e) => viejas[e]?.desde || S.desde
+const inicioDe = (e) => (e.hor || []).reduce((m, h) => (h.desde < m ? h.desde : m), HOY())
+const elegidos = (ids) => visibles().filter((e) => !ids || ids.includes(e.id))
+export const inicioTemporada = (ids) => elegidos(ids).map(inicioDe).sort()[0] || HOY()
+// Equipos con listas sin bajar desde esa fecha. Sin fecha: desde el inicio de su temporada.
+const cortos = (f, ids) => elegidos(ids).filter((e) => (f > inicioDe(e) ? f : inicioDe(e)) < desdeDe(e.id))
+export const hayAntes = (ids, f = '') => cortos(f, ids).length > 0
+
+// Baja listas más viejas cuando hacen falta: solo el tramo que falta y solo de esos equipos.
+let cola = Promise.resolve()
+export function ampliar(f, ids) {
+  const paso = async () => {
+    const l = await Promise.all(
+      cortos(f, ids).map(async ({ id }) => [id, await db.tramo(`equipos/${id}/entrenamientos`, f, desdeDe(id))]),
+    )
+    if (!l.length || !S.yo) return
+    for (const [e, nuevos] of l) {
+      const v = (viejas[e] ||= { desde: f, docs: new Map() })
+      v.desde = f
+      nuevos.forEach((d) => v.docs.set(d.id, d))
+    }
+    armar()
+  }
+  const r = cola.then(paso)
+  cola = r.catch(() => {})
+  return r
 }
 
 const horas = (o) => ({ h: o.h, hf: o.hf || '', hg: o.hg || '', hgf: o.hgf || '' })
@@ -209,7 +273,9 @@ const vacia = () => ({ e: 'sin', l: {}, m: '' })
 const idSes = (f, h) => f + '_' + h.replace(':', '')
 
 function armar() {
-  if (faltan.size) return
+  clearTimeout(reloj)
+  reloj = 0
+  if (faltan.size || !S.yo?.act || S.yo.cambiar) return
   const vis = visibles()
   // Jugadores: una sola persona aunque esté en varios equipos.
   const m = new Map()
@@ -241,7 +307,8 @@ function armar() {
   S.ses = []
   for (const e of vis) {
     const hay = new Set()
-    for (const d of docs[e.id] || []) {
+    const ini = desdeDe(e.id)
+    for (const d of [...(viejas[e.id]?.docs.values() || []), ...(docs[e.id] || [])]) {
       hay.add(d.id)
       S.ses.push({
         id: e.id + '|' + d.id,
@@ -258,7 +325,7 @@ function armar() {
       })
     }
     for (const h of e.hor || []) {
-      let f = h.desde > S.desde ? h.desde : S.desde
+      let f = h.desde > ini ? h.desde : ini
       while (D(f).getDay() !== h.d) f = mas(f, 1)
       for (; f <= h.hasta; f = mas(f, 7)) {
         const id = idSes(f, h.h)
@@ -323,17 +390,35 @@ export async function estrenarClave(clave) {
   await db.lote([['campos', 'usuarios/' + S.yo.id, { cambiar: false }]])
 }
 
-export const guardarSesion = (s, cambios) =>
-  escribir([
-    [
-      'campos',
-      `equipos/${s.e}/entrenamientos/${s.doc}`,
-      { f: s.f, ...horas(s), t: s.t, tit: s.tit, act: s.act, ...cambios },
-    ],
-  ])
-export const crearEspecial = (e, { f, tit, act, ...hs }) =>
-  escribir([['set', `equipos/${e}/entrenamientos/${idSes(f, hs.h)}`, { f, ...horas(hs), t: 'x', tit, act }]])
-export const borrarSesion = (s) => escribir([['borrar', `equipos/${s.e}/entrenamientos/${s.doc}`]])
+// Las listas anteriores a S.desde no se escuchan: el cambio propio se refleja acá.
+async function conVieja(e, id, f, d, escritura) {
+  const m = f < S.desde && viejas[e]?.docs
+  if (!m) return escritura()
+  const antes = m.get(id)
+  const poner = (x) => {
+    if (x) m.set(id, x)
+    else m.delete(id)
+    armar()
+  }
+  poner(d && { ...antes, ...d, id })
+  try {
+    await escritura()
+  } catch (x) {
+    poner(antes)
+    throw x
+  }
+}
+export function guardarSesion(s, cambios) {
+  const d = { f: s.f, ...horas(s), t: s.t, tit: s.tit, act: s.act, ...cambios }
+  return conVieja(s.e, s.doc, s.f, d, () => escribir([['campos', `equipos/${s.e}/entrenamientos/${s.doc}`, d]]))
+}
+export function crearEspecial(e, { f, tit, act, ...hs }) {
+  const id = idSes(f, hs.h)
+  const d = { f, ...horas(hs), t: 'x', tit, act }
+  return conVieja(e, id, f, d, () => escribir([['set', `equipos/${e}/entrenamientos/${id}`, d]]))
+}
+export const borrarSesion = (s) =>
+  conVieja(s.e, s.doc, s.f, null, () => escribir([['borrar', `equipos/${s.e}/entrenamientos/${s.doc}`]]))
 
 export async function buscarDni(dni) {
   const x = await db.leer('dnis/' + dni)
