@@ -16,6 +16,7 @@ si el repositorio es privado. No contiene claves ni datos de jugadores.
 
 1. [ ] Pasar el repositorio a privado: GitHub > Settings > General > Change visibility.
 2. [ ] Sacar a Diego de tres lugares: GitHub (Settings > Collaborators), Firebase (Configuración del proyecto > Usuarios y permisos) y la app (Usuarios > Revocar acceso, si tiene usuario).
-3. [ ] Hacer un cambio mínimo desde la cuenta del club y comprobar que Vercel lo publica.
-4. [ ] Borrar el proyecto de prueba `hm-ensayo-2812` de Firebase y de Vercel (cuentas de Diego), y su base en `src/config.js`.
-5. [ ] Confirmar que al menos dos personas del club son admin en la app y que el Gmail del club tiene teléfono y mail de recuperación.
+3. [ ] Quitar la app de Claude: GitHub > Settings > Applications > Claude > Configure > Uninstall. Dejar la de Vercel: es la que publica.
+4. [ ] Hacer un cambio mínimo desde la cuenta del club y comprobar que Vercel lo publica.
+5. [ ] Borrar el proyecto de prueba `hm-ensayo-2812` de Firebase y de Vercel (cuentas de Diego), y su base en `src/config.js`.
+6. [ ] Confirmar que al menos dos personas del club son admin en la app y que el Gmail del club tiene teléfono y mail de recuperación.
