@@ -1371,7 +1371,7 @@ async function bajar(t) {
 /* ---------- equipos y usuarios ---------- */
 function vEqs() {
   const ar = S.todos.filter((e) => e.arch)
-  return `<div class="row"><h2>Equipos</h2><span class="sp"></span><button class="pri" data-a="nuevoe">Crear equipo</button></div>${S.equipos.length ? '' : `<div class="nota">Todavía no hay equipos. Creá el primero${PRUEBA ? ', o cargá los datos de ejemplo' : ''}.</div>`}${PRUEBA && !S.jug.length ? '<div><button data-a="ejemplo">Cargar datos de ejemplo</button></div>' : ''}<div class="dos">${[
+  return `<div class="row"><h2>Equipos</h2><span class="sp"></span><button class="pri" data-a="nuevoe">Crear equipo</button></div>${S.equipos.length ? '' : `<div class="nota">Todavía no hay equipos. Creá el primero${PRUEBA ? ', o cargá los datos de ejemplo' : ''}.</div>`}${PRUEBA && !S.jug.some((j) => j.dni.startsWith('991')) ? '<div><button data-a="ejemplo">Cargar datos de ejemplo</button></div>' : ''}<div class="dos">${[
     'F',
     'M',
   ]
