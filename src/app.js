@@ -70,7 +70,6 @@ const U = {
   sid: null,
   mes: HOY().slice(0, 7),
   dr: null,
-  sc: 'pg',
   q: '',
   ord: ['pp', 1],
   fj: '',
@@ -253,10 +252,14 @@ function pintar() {
   const adm = U.rol == 'adm',
     deEq = !adm || ['lista', 'cal'].includes(U.tab),
     doble = U.u.adm && S.equipos.some((e) => U.u.eqs.includes(e.id))
-  a.innerHTML = `<header>${CANCHA}<div class="wrap"><div class="top"><span class="yo">${esc(nU(U.u))}</span>${deEq && misEq().length > 1 ? '<button data-a="elegir">Cambiar equipo</button>' : ''}<button data-a="salir">Salir</button></div>
-  <div class="equipo"><div class="marca">${ESCUDO}<div><p>${adm ? 'Modo admin' : 'Modo entrenador'}</p><h1>${adm ? (deEq ? esc(nE(U.eq)) : 'Todo el club') : esc(nE(U.eq))}</h1></div></div><span class="sp"></span>
+  const nom = !deEq
+    ? 'Todo el club'
+    : misEq().length > 1
+      ? `<button class="eqb" data-a="elegir" title="Cambiar equipo">${esc(nE(U.eq))}<i aria-hidden="true">▾</i><span class="vh">Cambiar equipo</span></button>`
+      : esc(nE(U.eq))
+  a.innerHTML = `<header class="barra">${CANCHA}<div class="wrap"><div class="equipo"><div class="marca">${ESCUDO}<div><p>${esc(nU(U.u))} · ${adm ? 'Admin' : 'Entrenador'}</p><h1>${nom}</h1></div></div>
   ${doble ? `<div class="seg" role="group" aria-label="Cambiar de modo"><button data-a="rol" data-v="ent" aria-pressed="${!adm}">Entrenador</button><button data-a="rol" data-v="adm" aria-pressed="${adm}">Admin</button></div>` : ''}
-  </div></div></header>
+  <button data-a="salir">Salir</button></div></div></header>
   <nav aria-label="Secciones"><div class="wrap">${TABS[U.rol].map(([k, t]) => `<button data-a="tab" data-v="${k}" ${U.tab == k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</div></nav>
   <main class="wrap" id="main"></main>`
   const nv = $('nav .wrap'),
@@ -332,6 +335,17 @@ const deLista = (s) => {
   for (const c of acts(s)) Object.keys(s[c].l).forEach((i) => ids.add(i))
   return S.jug.filter((j) => ids.has(j.id)).sort((a, b) => nJ(a).localeCompare(nJ(b)))
 }
+const vence = (f) => {
+  const q = PLAZO - dias(f, HOY())
+  return q < 0 ? 'fuera de plazo' : q == 0 ? 'vence hoy' : q == 1 ? 'vence mañana' : 'vence en ' + q + ' días'
+}
+const pendientes = () => pend(U.eq).filter((x) => enPlazo(x.f) && x.id != sesActual()?.id)
+// "Todos" de una columna: los lesionados no cuentan, se tildan a mano si vinieron.
+const cuantos = (s, c, js) => {
+  const l = js.filter((j) => !lesion(j, s.f))
+  const n = l.filter((j) => U.dr[c].l[j.id]).length
+  return !n ? 'false' : n == l.length ? 'true' : 'mixed'
+}
 function vLista() {
   const s = sesActual()
   if (!s)
@@ -344,19 +358,9 @@ function vLista() {
     ed = enPlazo(s.f),
     A = acts(s),
     viva = A.filter((c) => s[c].e != 'sus'),
-    pe = pend(U.eq),
     dis = !ed || fut || !viva.length
-  const pv = pe.filter((x) => enPlazo(x.f) && x.id != s.id)
-  return `<div class="lp"><div class="lado st">${
-    pv.length
-      ? `<div class="nota w pv"><b>Listas pendientes</b><div class="chips">${pv
-          .map((x) => {
-            const q = PLAZO - dias(x.f, HOY())
-            return `<button data-a="ir" data-v="${x.id}">${DC[D(x.f).getDay()]} ${fC(x.f)}<small>${q < 0 ? 'fuera de plazo' : q == 0 ? 'vence hoy' : q == 1 ? 'vence mañana' : 'vence en ' + q + ' días'}</small></button>`
-          })
-          .join('')}</div></div>`
-      : ''
-  }
+  const pv = pendientes()
+  return `<div class="lp"><div class="lado st">${pv.length ? `<button class="pv" data-a="pendientes"><span><b>${pv.length == 1 ? '1 lista pendiente' : pv.length + ' pendientes'}</b> · ${pv.length == 1 ? '' : 'la primera '}${vence(pv[0].f)}</span><span aria-hidden="true">›</span></button>` : ''}
   <div class="fecha"><button data-a="mover" data-v="-1" aria-label="Entrenamiento anterior" ${i || hayAntes() ? '' : 'disabled'}>◀</button><div><h2>${fD(s.f)}</h2><p>${s.h} h${s.f == HOY() ? ' <span class="tag">Hoy</span>' : ''}${s.t == 'x' ? ` <span class="tag">Especial: ${esc(s.tit)}</span>` : ''}</p></div><button data-a="mover" data-v="1" aria-label="Entrenamiento siguiente" ${i < l.length - 1 ? '' : 'disabled'}>▶</button></div>
   ${!ed ? `<div class="nota">Pasaron más de ${PLAZO} días. Podés ver la lista, pero los cambios los hace un admin.</div>` : fut ? '<div class="nota">Este entrenamiento todavía no pasó. Ya lo podés suspender si no se va a hacer.</div>' : ''}
   ${A.filter((c) => s[c].e == 'sus')
@@ -365,58 +369,43 @@ function vLista() {
         `<div class="nota row"><span><b>${ACT[c]} suspendido.</b> ${s[c].m ? 'Motivo: ' + esc(s[c].m) + '. ' : ''}No cuenta para el porcentaje.</span>${ed ? `<button data-a="reactivar" data-v="${c}">Reactivar</button>` : ''}</div>`,
     )
     .join('')}
-  ${
-    ed
-      ? `<div class="row ac">${
-          fut
-            ? ''
-            : `${
-                viva.length > 1
-                  ? `<div class="seg" role="group" aria-label="A qué aplica">${[
-                      ['pg', 'Ambos'],
-                      ['p', 'Pelota'],
-                      ['g', 'Gimnasio'],
-                    ]
-                      .map(([v, t]) => `<button data-a="alc" data-v="${v}" aria-pressed="${U.sc == v}">${t}</button>`)
-                      .join('')}</div>`
-                  : ''
-              }
-  <button data-a="todos" data-v="1" ${dis ? 'disabled' : ''}>Todos presentes</button><button data-a="todos" data-v="0" ${dis ? 'disabled' : ''}>Desmarcar todos</button>`
-        }<button data-a="suspender" ${viva.length ? '' : 'disabled'}>Suspender</button></div>`
-      : ''
-  }</div>
-  <div><div class="lista"><div class="jug h"><span></span><span>${js.length ? js.length + ' en la lista' : 'Todavía no hay jugadores'}</span><span>${s.p ? 'Pelota' : ''}</span><span>${s.g ? 'Gimnasio' : ''}</span></div>${js
+  </div>
+  <div><div class="lista"><div class="jug h"><span>${js.length ? js.length + (js.length == 1 ? ' jugador' : ' jugadores') : 'Todavía no hay jugadores'}${ed && viva.length ? '<button class="lnk" data-a="suspender">Suspender</button>' : ''}</span>${['p', 'g'].map((c) => (s[c] ? `<span>${ACT[c]}</span>` : '<span></span>')).join('')}</div>${
+    dis || !js.length
+      ? ''
+      : `<div class="jug t"><b>Todos</b>${['p', 'g'].map((c) => (viva.includes(c) ? `<button class="tk ${c}" data-a="todos" data-v="${c}" aria-pressed="${cuantos(s, c, js)}" aria-label="Todos a ${ACT[c].toLowerCase()}"><i>${TILDE}</i></button>` : '<span></span>')).join('')}</div>`
+  }${js
     .map((j) => {
-      const x = enEq(j, s.e) || {}
       const le = lesion(j, s.f)
-      return `<div class="jug"><button class="quien2" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x.num)}<span>${esc(nJ(j))}<small>${le ? '<em class="les">Lesión</em>' + (s.g ? ' gimnasio optativo' : '') : esc(x.pos || '')}</small></span></button>${['p', 'g'].map((c) => (!s[c] ? '<span></span>' : le && c == 'p' && !d.p.l[j.id] ? '<span class="mut nop" title="Lesionado: no cuenta como falta">–</span>' : s[c].e == 'sus' ? '<span class="mut" style="text-align:center">Susp.</span>' : `<button class="tk ${c}" data-a="tk" data-c="${c}" data-j="${j.id}" aria-pressed="${!!d[c].l[j.id]}" aria-label="${ACT[c]}: ${esc(nJ(j))}" ${dis ? 'disabled' : ''}>${d[c].l[j.id] ? TILDE : ''}</button>`)).join('')}</div>`
+      return `<div class="jug"><button class="quien2" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j)}<span>${esc(nJ(j))}${le ? '<small><em class="les">Lesión</em></small>' : ''}</span></button>${['p', 'g'].map((c) => (!s[c] ? '<span></span>' : le && c == 'p' && !d.p.l[j.id] ? '<span class="mut nop" title="Lesionado: no cuenta como falta">–</span>' : s[c].e == 'sus' ? '<span class="mut" style="text-align:center">Susp.</span>' : `<button class="tk ${c}" data-a="tk" data-c="${c}" data-j="${j.id}" aria-pressed="${!!d[c].l[j.id]}" aria-label="${ACT[c]}: ${esc(nJ(j))}" ${dis ? 'disabled' : ''}><i>${TILDE}</i></button>`)).join('')}</div>`
     })
-    .join('')}</div>
-  <div class="guardar"><div id="cuenta">${cuenta(s, js)}</div>${dis ? '' : `<button class="pri" data-a="guardar" ${sucio() ? '' : 'disabled'}>Guardar lista</button>`}</div></div></div>`
+    .join(
+      '',
+    )}</div>${A.some((c) => s[c].e == 'ok') ? `<p class="mut por">Cargada por ${esc(s.p?.by || s.g?.by)}</p>` : ''}
+  <div class="guardar"><div id="cuenta">${cuenta(s, js)}</div>${dis ? '' : `<button class="pri" data-a="guardar" ${sucio() ? '' : 'disabled'}>${rotulo(s)}</button>`}</div></div></div>`
 }
+const rotulo = (s) => (!sucio() && acts(s).some((c) => s[c].e == 'ok') ? 'Lista guardada' : 'Guardar lista')
 function cuenta(s, js = deLista(s)) {
   const d = U.dr
-  return (
-    acts(s)
-      .filter((c) => s[c].e != 'sus')
-      .map((c) => {
-        const n = js.filter((j) => d[c].l[j.id]).length
-        const base = js.filter((j) => !exento(j, s.f, d[c].l[j.id])).length
-        return `<b>${ACT[c]}</b> ${s[c].e == 'sin' && !d[c].t ? 'sin cargar' : n + ' de ' + base}`
-      })
-      .join(' · ') +
-    (sucio()
-      ? '<br><span class="mut">Cambios sin guardar</span>'
-      : acts(s).some((c) => s[c].e == 'ok')
-        ? `<br><span class="mut">Cargada por ${esc(s.p?.by || s.g?.by)}</span>`
-        : '')
-  )
+  return acts(s)
+    .filter((c) => s[c].e != 'sus')
+    .map((c) => {
+      const n = js.filter((j) => d[c].l[j.id]).length
+      const base = js.filter((j) => !exento(j, s.f, d[c].l[j.id])).length
+      return `<span>${ACT[c]} <b>${s[c].e == 'sin' && !d[c].t ? 'sin cargar' : n + ' de ' + base}</b></span>`
+    })
+    .join('')
 }
 function refrescar() {
-  const s = sesActual()
-  $('#cuenta').innerHTML = cuenta(s)
+  const s = sesActual(),
+    js = deLista(s)
+  $('#cuenta').innerHTML = cuenta(s, js)
+  $$('[data-a=todos]').forEach((b) => b.setAttribute('aria-pressed', cuantos(s, b.dataset.v, js)))
   const b = $('[data-a=guardar]')
-  if (b) b.disabled = !sucio()
+  if (b) {
+    b.disabled = !sucio()
+    b.textContent = rotulo(s)
+  }
 }
 function guardarLista() {
   const s = S.ses.find((x) => x.id == U.dr.id),
@@ -463,7 +452,7 @@ function vCal() {
         hoy = f == HOY() ? ' hoy' : ''
       if (!s) return `<div class="dia v${hoy}">${i + 1}</div>`
       const es = estado(s)
-      return `<button class="dia ${es}${hoy}" data-a="dia" data-v="${s.id}" aria-label="${fD(f)}, ${{ ok: 'cargada', pen: 'sin cargar', sus: 'suspendido', fut: 'programado' }[es]}"><span>${i + 1}${ss.some((q) => q.t == 'x') ? '★' : ''}</span>${es == 'ok' ? '<em>✓</em>' : ''}<b class="fi">${[
+      return `<button class="dia ${es}${hoy}" data-a="dia" data-v="${s.id}" aria-label="${fD(f)}, ${{ ok: 'cargada', pen: 'sin cargar', sus: 'suspendido', fut: 'programado' }[es]}"><span>${i + 1}${ss.some((q) => q.t == 'x') ? '<u>★</u>' : ''}</span>${es == 'ok' ? '<em>✓</em>' : ''}<b class="fi">${[
         'p',
         'g',
       ]
@@ -670,7 +659,7 @@ function listaJug() {
       .map((j) => {
         const x = f ? enEq(j, f) : null,
           baja = x ? x.baja : j.eqs.every((y) => y.baja)
-        return `<div class="it"><button class="solo" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x?.num)}</button><div><button class="nom" data-a="ficha" data-v="${j.id}"><b>${esc(nJ(j))}</b></button> ${lesion(j, HOY()) ? '<em class="les">Lesión</em> ' : ''}${baja ? '<span class="tag">Baja</span>' : ''}<br><span class="mut">DNI ${esc(j.dni)}${x?.pos ? ' · ' + esc(x.pos) : ''}${j.nac ? ' · ' + anios(j.nac) : ''}${j.todos.length > 1 || !x ? '<br>' + j.todos.map((y) => esc(nE(y))).join(', ') : ''}</span></div><span class="mut" style="flex:1 1 170px">${esc(j.tel) || 'Sin teléfono'}<br><span style="overflow-wrap:anywhere">${esc(j.mail) || 'Sin mail'}</span></span><button data-a="editj" data-v="${j.id}">Editar</button></div>`
+        return `<div class="it"><button class="solo" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x?.num)}</button><div><button class="nom" data-a="ficha" data-v="${j.id}"><b>${esc(nJ(j))}</b></button> ${lesion(j, HOY()) ? '<em class="les">Lesión</em> ' : ''}${baja ? '<span class="tag">Baja</span>' : ''}<br><span class="mut">DNI ${esc(j.dni)}${x?.pos ? ' · ' + esc(x.pos) : ''}${j.nac ? ' · ' + anios(j.nac) : ''}${j.todos.length > 1 || !x ? '<br>' + j.todos.map((y) => esc(nE(y))).join(', ') : ''}</span></div><span class="mut g" style="flex:1 1 170px">${esc(j.tel) || 'Sin teléfono'}<br><span style="overflow-wrap:anywhere">${esc(j.mail) || 'Sin mail'}</span></span><button class="g" data-a="editj" data-v="${j.id}">Editar</button></div>`
       })
       .join('')
 }
@@ -1519,6 +1508,7 @@ const A_ = {
     cuerpo()
   },
   async ir(v) {
+    cerrar()
     if (!(await puedeSalir())) return
     U.sid = v
     U.dr = null
@@ -1530,9 +1520,15 @@ const A_ = {
     U.tab = 'lista'
     pintar()
   },
-  alc(v) {
-    U.sc = v
-    $$('[data-a=alc]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v == v))
+  pendientes() {
+    abrir(
+      `<div class="c"><h2>Listas pendientes</h2>${pendientes()
+        .map(
+          (x) =>
+            `<button class="op" data-a="ir" data-v="${x.id}"><b>${fD(x.f)}, ${x.h} h</b><br><span class="mut">${cap(vence(x.f))}</span></button>`,
+        )
+        .join('')}<div class="row"><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
+    )
   },
   tk(v, b) {
     const { c, j } = b.dataset,
@@ -1540,18 +1536,15 @@ const A_ = {
     d.l[j] = d.l[j] ? 0 : 1
     d.t = 1
     b.setAttribute('aria-pressed', !!d.l[j])
-    b.innerHTML = d.l[j] ? TILDE : ''
     refrescar()
   },
-  todos(v) {
+  todos(c) {
     const s = sesActual(),
-      viva = acts(s).filter((c) => s[c].e != 'sus')
-    for (const c of viva)
-      if (viva.length == 1 || U.sc.includes(c)) {
-        U.dr[c].t = 1
-        // A los lesionados no los marca: se tildan a mano si vinieron.
-        deLista(s).forEach((j) => (+v && lesion(j, s.f)) || (U.dr[c].l[j.id] = +v))
-      }
+      js = deLista(s),
+      v = cuantos(s, c, js) == 'true' ? 0 : 1
+    U.dr[c].t = 1
+    // A los lesionados no los marca: se tildan a mano si vinieron.
+    js.forEach((j) => (v && lesion(j, s.f)) || (U.dr[c].l[j.id] = v))
     cuerpo()
   },
   guardar() {

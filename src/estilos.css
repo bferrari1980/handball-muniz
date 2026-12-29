@@ -1334,3 +1334,238 @@ textarea {
 .nota a {
   color: inherit;
 }
+
+/* encabezado compacto */
+.barra .equipo {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.barra .marca {
+  flex: 1;
+  min-width: 0;
+}
+.barra .marca > div {
+  min-width: 0;
+}
+.barra .marca p {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.barra .eqb {
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  color: inherit;
+}
+.barra .eqb i {
+  font-style: normal;
+  font-size: 0.7em;
+  margin-left: 8px;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* lista */
+.lp .pv {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  font-weight: 400;
+  border: 0;
+  background: var(--warn);
+  color: var(--warnink);
+}
+.jug,
+.jug.h {
+  grid-template-columns: minmax(0, 1fr) 64px 64px;
+  gap: 4px;
+  padding: 4px 0;
+}
+.jug.h {
+  font-weight: 400;
+  padding: 8px 0 0;
+  border: 0;
+}
+.jug.h span:first-child {
+  display: block;
+}
+.jug.h span:nth-child(2) {
+  text-align: center;
+}
+.jug.h .lnk {
+  font-size: inherit;
+  min-height: 32px;
+  padding: 0 10px;
+}
+.jug.t {
+  border-bottom: 2px solid var(--onbg);
+}
+.lista {
+  border-top: 0;
+}
+.quien2 {
+  font-size: 17px;
+}
+.quien2 small {
+  margin-top: 2px;
+}
+.jug .foto {
+  width: 42px;
+  height: 42px;
+}
+.tk,
+.tk[aria-pressed] {
+  border: 0;
+  background: none;
+  min-height: 48px;
+}
+.tk i {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid light-dark(#b4b4b4, #6d6d6d);
+  display: grid;
+  place-items: center;
+}
+.tk svg {
+  width: 20px;
+  visibility: hidden;
+}
+.tk[aria-pressed='true'] i {
+  background: var(--c);
+  border-color: var(--c);
+  color: var(--t, #fff);
+}
+.tk[aria-pressed='true'] svg {
+  visibility: visible;
+}
+.tk[aria-pressed='mixed'] i {
+  border-color: var(--c);
+  background: linear-gradient(var(--c), var(--c)) center / 14px 3px no-repeat;
+}
+.tk:disabled i {
+  opacity: 0.5;
+}
+#cuenta {
+  font-size: 15px;
+  line-height: 1.35;
+}
+#cuenta span {
+  display: block;
+}
+.por {
+  margin-top: 12px;
+}
+@media (max-width: 600px) {
+  .barra .wrap {
+    padding-block: 8px;
+  }
+  .barra .equipo {
+    flex-wrap: wrap;
+  }
+  .barra .equipo > [data-a='salir'] {
+    flex: none;
+    min-height: 40px;
+    padding: 4px 12px;
+  }
+  .barra .equipo > .seg {
+    order: 3;
+  }
+  .barra .esc {
+    height: 42px;
+    border-radius: 7px;
+    padding: 3px;
+  }
+  .admin .barra .esc {
+    padding: 0;
+  }
+  .barra h1 {
+    font-size: 26px;
+  }
+  .barra .marca p {
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  header.barra {
+    border-bottom-width: 4px;
+  }
+  main.wrap {
+    padding-top: 14px;
+  }
+  .lp > * + * {
+    margin-top: 8px;
+  }
+  .lp .fecha h2 {
+    font-size: 24px;
+  }
+}
+
+/* Las columnas quedan rotuladas al deslizar. */
+.jug.h {
+  position: sticky;
+  top: 50px;
+  z-index: 3;
+  background: var(--bg);
+  align-items: center;
+}
+.jug.h span:nth-child(n + 2) {
+  font-size: 14px;
+  line-height: 1.2;
+}
+.guardar .pri:disabled {
+  background: var(--soft);
+  border-color: var(--soft);
+  color: var(--mut);
+  opacity: 1;
+}
+@media (max-height: 480px) {
+  .jug.h {
+    position: static;
+  }
+}
+
+.dia u {
+  text-decoration: none;
+}
+/* En el teléfono, el contacto y la edición están en la ficha. */
+@media (max-width: 600px) {
+  #lj .g {
+    display: none;
+  }
+  #lj .it > div {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  main .fil:has(> label:only-child) {
+    grid-template-columns: 1fr;
+  }
+  .dia u {
+    position: absolute;
+    right: 5px;
+    bottom: 4px;
+    font-size: 13px;
+  }
+}
+.op:hover .mut,
+.op:focus-visible .mut {
+  color: inherit;
+}
+@media (max-width: 600px) {
+  .barra h1 {
+    font-size: min(26px, 6.2vw);
+  }
+}
