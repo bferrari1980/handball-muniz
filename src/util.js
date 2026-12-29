@@ -73,3 +73,14 @@ export const PLAZO = 15
 export const ACT = { p: 'Pelota', g: 'Gimnasio' }
 export const RAMA = { F: 'Femenino', M: 'Masculino' }
 export const PUESTOS = ['Arquero/a', 'Extremo', 'Lateral', 'Central', 'Pivote']
+
+// Pelota y gimnasio pueden tener horarios distintos el mismo día.
+//   h, hf: inicio y fin de la actividad principal (pelota, o gimnasio si es la única)
+//   hg, hgf: inicio y fin del gimnasio cuando también hay pelota
+// El fin es opcional. Sirve igual para un entrenamiento y para un día habitual.
+export const hora = (s, c) => (c === 'g' && s.p && s.hg ? [s.hg, s.hgf || ''] : [s.h, s.hf || ''])
+export const rango = ([i, f]) => (f ? `${i} a ${f}` : i)
+export const horario = (s) => {
+  const l = ['p', 'g'].filter((c) => s[c]).map((c) => [ACT[c], rango(hora(s, c))])
+  return l.length < 2 || l[0][1] === l[1][1] ? l[0][1] + ' h' : l.map((x) => x.join(' ')).join(' · ')
+}

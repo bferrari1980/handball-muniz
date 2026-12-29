@@ -1,7 +1,7 @@
 // Datos inventados para mostrar la app. Solo se usa en la base de prueba.
 import * as M from './modelo.js'
 import { claveFoto } from './fotos.js'
-import { D, HOY, mas, dias, norm, PUESTOS } from './util.js'
+import { D, HOY, mas, p2, dias, norm, PUESTOS } from './util.js'
 
 const USUARIOS = [
   ['Martín', 'Quiroga', 'martin', true, ['0M']],
@@ -121,6 +121,15 @@ export async function cargarEjemplo(clave, contar) {
   const id = {}
   const ops = []
   const equipos = []
+  // Pelota: hora y media. Gimnasio: la hora anterior.
+  const suma = (h, min) => {
+    const t = +h.slice(0, 2) * 60 + +h.slice(3) + min
+    return p2(Math.floor(t / 60)) + ':' + p2(t % 60)
+  }
+  const turno = (h, j) =>
+    j === 2
+      ? { h: suma(h, -60), hf: h, hg: '', hgf: '' }
+      : { h, hf: suma(h, 90), hg: j ? '' : suma(h, -60), hgf: j ? '' : h }
 
   ;['Mayores A', 'Mayores B', 'Juniors', 'Juveniles'].forEach((cat, i) =>
     ['F', 'M'].forEach((rama, k) => {
@@ -129,8 +138,15 @@ export async function cargarEjemplo(clave, contar) {
       const e = (id[i + rama] = mismo && !mismo.hor?.length ? mismo.id : M.nuevoId())
       const nombre = mismo?.hor?.length ? cat + ' (ejemplo)' : cat
       const b = k ? [dw + 1, dw + 3, dw + 5] : [dw, dw + 2, dw + 4]
-      const h = ['19:00', '20:30', '21:00', '18:00'][equipos.length % 4]
-      const hor = b.map((d, j) => ({ d: d % 7, h, p: j !== 2, g: j !== 1, desde: ini, hasta: mas(hoy, 90) }))
+      const h = ['20:30', '20:30', '19:00', '19:00', '17:30', '17:30', '19:00', '16:00'][equipos.length]
+      const hor = b.map((d, j) => ({
+        d: d % 7,
+        ...turno(h, j),
+        p: j !== 2,
+        g: j !== 1,
+        desde: ini,
+        hasta: mas(hoy, 90),
+      }))
       equipos.push({ id: e, cat, rama, hor })
       ops.push(['set', 'equipos/' + e, { cat: nombre, rama, arch: false, hor }])
     }),
@@ -227,8 +243,8 @@ export async function cargarEjemplo(clave, contar) {
     }
     return { e: 'ok', l, m: '', by: 'Entrenador', at: f }
   }
-  const sesion = (e, f, h, t, tit, act, hacer) => {
-    const d = { f, h, t, tit, act }
+  const sesion = (e, f, { h, hf, hg, hgf }, t, tit, act, hacer) => {
+    const d = { f, h, hf, hg, hgf, t, tit, act }
     for (const c of act) d[c] = hacer(c)
     ops.push(['set', `equipos/${e}/entrenamientos/${f}_${h.replace(':', '')}`, d])
   }
@@ -240,16 +256,18 @@ export async function cargarEjemplo(clave, contar) {
         const act = (h.p ? 'p' : '') + (h.g ? 'g' : '')
         if (r() < 0.05) {
           const m = el(['Lluvia', 'Cancha ocupada', 'Corte de luz'])
-          sesion(e.id, f, h.h, 'h', '', act, () => ({ e: 'sus', l: {}, m, by: 'Admin', at: f }))
+          sesion(e.id, f, h, 'h', '', act, () => ({ e: 'sus', l: {}, m, by: 'Admin', at: f }))
         } else if (!(hace <= 3 && [id['0F'], id['1M'], id['3F']].includes(e.id)) && r() > 0.03)
-          sesion(e.id, f, h.h, 'h', '', act, (c) => lista(e.id, f, c))
+          sesion(e.id, f, h, 'h', '', act, (c) => lista(e.id, f, c))
       }
   for (const [e, n, tit] of [
     ['0F', 12, 'Doble turno'],
     ['0M', 19, 'Jornada especial'],
     ['3F', 26, 'Entrenamiento extra'],
   ])
-    sesion(id[e], mas(hoy, -n), '10:00', 'x', tit, 'pg', (c) => lista(id[e], mas(hoy, -n), c))
+    sesion(id[e], mas(hoy, -n), { h: '10:00', hf: '11:30', hg: '09:00', hgf: '10:00' }, 'x', tit, 'pg', (c) =>
+      lista(id[e], mas(hoy, -n), c),
+    )
 
   contar('Creando los usuarios de ejemplo…')
   for (const [n, a, u, adm, eqs] of USUARIOS) {

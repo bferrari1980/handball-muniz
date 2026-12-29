@@ -30,6 +30,9 @@ import {
   anios,
   edad,
   leerFecha,
+  hora,
+  horario,
+  rango,
   ponerBarras,
   fD,
   pct,
@@ -75,7 +78,7 @@ const U = {
   fj: '',
   fil: null,
   sem: '',
-  ua: 'pg',
+  ua: 'p',
   atrasada: false,
 }
 const filtro0 = () => ({ e: U.rol == 'adm' ? '' : U.eq, r: '', q: '', d: mas(HOY(), -30), h: HOY(), a: 'pg', s: 'act' })
@@ -361,7 +364,7 @@ function vLista() {
     dis = !ed || fut || !viva.length
   const pv = pendientes()
   return `<div class="lp"><div class="lado st">${pv.length ? `<button class="pv" data-a="pendientes"><span><b>${pv.length == 1 ? '1 lista pendiente' : pv.length + ' pendientes'}</b> · ${pv.length == 1 ? '' : 'la primera '}${vence(pv[0].f)}</span><span aria-hidden="true">›</span></button>` : ''}
-  <div class="fecha"><button data-a="mover" data-v="-1" aria-label="Entrenamiento anterior" ${i || hayAntes() ? '' : 'disabled'}>◀</button><div><h2>${fD(s.f)}</h2><p>${s.h} h${s.f == HOY() ? ' <span class="tag">Hoy</span>' : ''}${s.t == 'x' ? ` <span class="tag">Especial: ${esc(s.tit)}</span>` : ''}</p></div><button data-a="mover" data-v="1" aria-label="Entrenamiento siguiente" ${i < l.length - 1 ? '' : 'disabled'}>▶</button></div>
+  <div class="fecha"><button data-a="mover" data-v="-1" aria-label="Entrenamiento anterior" ${i || hayAntes() ? '' : 'disabled'}>◀</button><div><h2>${fD(s.f)}</h2><p>${horario(s)}${s.f == HOY() ? ' <span class="tag">Hoy</span>' : ''}${s.t == 'x' ? ` <span class="tag">Especial: ${esc(s.tit)}</span>` : ''}</p></div><button data-a="mover" data-v="1" aria-label="Entrenamiento siguiente" ${i < l.length - 1 ? '' : 'disabled'}>▶</button></div>
   ${!ed ? `<div class="nota">Pasaron más de ${PLAZO} días. Podés ver la lista, pero los cambios los hace un admin.</div>` : fut ? '<div class="nota">Este entrenamiento todavía no pasó. Ya lo podés suspender si no se va a hacer.</div>' : ''}
   ${A.filter((c) => s[c].e == 'sus')
     .map(
@@ -468,12 +471,12 @@ function vCal() {
   ).join('')}</div>
   <div class="ley"><span>${FICHA('p')} Pelota</span><span>${FICHA('g')} Gimnasio</span><span><i style="background:light-dark(#e2e2e2,#3c3c3c)"></i>✓ Cargada</span><span><i style="background:var(--warn);border:1px solid currentColor"></i>Sin cargar</span><span><i style="border:1px solid var(--mut)"></i>Programada</span><span><s>12</s> Suspendida</span><span>★ Especial</span></div>
   <div class="row"><button class="pri" data-a="especial">Agregar fecha especial</button><button data-a="lamina" data-v="mes">Exportar calendario</button>${adm ? '<button data-a="horarios">Editar días habituales</button>' : ''}</div>
-  <div class="dos"><section><h3 class="nob">Días habituales</h3>${h.map((x) => `<div class="it"><div><b>${cap(DIA[x.d])}</b> ${x.h} h<br><span class="mut">${x.desde > HOY() ? 'Desde el ' + fL(x.desde) + ', hasta' : 'Hasta'} el ${fL(x.hasta)}</span></div><span class="fi larga">${x.p ? FICHA('p') : ''}${x.g ? FICHA('g') : ''}</span></div>`).join('') || '<p class="mut">Sin días cargados.</p>'}${adm ? '' : '<p class="mut" style="margin-top:8px">Los días habituales los carga el admin.</p>'}</section>
+  <div class="dos"><section><h3 class="nob">Días habituales</h3>${h.map((x) => `<div class="it"><div><b>${cap(DIA[x.d])}</b> ${horario(x)}<br><span class="mut">${x.desde > HOY() ? 'Desde el ' + fL(x.desde) + ', hasta' : 'Hasta'} el ${fL(x.hasta)}</span></div><span class="fi larga">${x.p ? FICHA('p') : ''}${x.g ? FICHA('g') : ''}</span></div>`).join('') || '<p class="mut">Sin días cargados.</p>'}${adm ? '' : '<p class="mut" style="margin-top:8px">Los días habituales los carga el admin.</p>'}</section>
   <section><h3 class="nob">Fechas especiales del mes</h3>${
     esp
       .map((s) => {
         const lib = acts(s).every((c) => s[c].e != 'ok')
-        return `<div class="it"><div><b>${fD(s.f)}</b> ${s.h} h<br>${esc(s.tit)}</div><button data-a="dia" data-v="${s.id}">Ver lista</button>${lib && enPlazo(s.f) ? `<button class="lnk dan" data-a="borrarses" data-v="${s.id}">Borrar</button>` : ''}</div>`
+        return `<div class="it"><div><b>${fD(s.f)}</b> ${horario(s)}<br>${esc(s.tit)}</div><button data-a="dia" data-v="${s.id}">Ver lista</button>${lib && enPlazo(s.f) ? `<button class="lnk dan" data-a="borrarses" data-v="${s.id}">Borrar</button>` : ''}</div>`
       })
       .join('') || '<p class="mut">No hay fechas especiales este mes.</p>'
   }</section></div>`
@@ -481,8 +484,27 @@ function vCal() {
 function dEspecial() {
   const min = U.rol == 'adm' ? '' : mas(HOY(), -PLAZO)
   abrir(
-    `<form data-f="especial"><h2>Fecha especial</h2><p class="mut">${esc(nE(U.eq))}</p><label>Título<input id="x-tit" required maxlength="50" placeholder="Doble turno, jornada especial…"></label><div class="g2"><label>Fecha<input id="x-f" type="date" required value="${HOY()}" ${min ? `min="${min}"` : ''}></label><label>Hora<input id="x-h" type="time" required value="19:00"></label></div><div class="row"><label class="ck"><input id="x-p" type="checkbox" checked>Pelota</label><label class="ck"><input id="x-g" type="checkbox">Gimnasio</label></div>${PIE('Agregar')}</form>`,
+    `<form data-f="especial"><h2>Fecha especial</h2><p class="mut">${esc(nE(U.eq))}</p><label>Título<input id="x-tit" required maxlength="50" placeholder="Doble turno, jornada especial…"></label><div class="g2"><label>Fecha<input id="x-f" type="date" required value="${HOY()}" ${min ? `min="${min}"` : ''}></label></div>${TURNO('x', 'p', ['19:00', ''], true)}${TURNO('x', 'g', ['18:00', ''], false)}<p class="mut">La hora de fin es opcional.</p>${PIE('Agregar')}</form>`,
   )
+}
+// Una actividad con su horario. Las horas aparecen al tildarla.
+const TURNO = (id, c, [i, f], on) =>
+  `<div class="turno"><label class="ck"><input type="checkbox" id="${id}-${c}" ${on ? 'checked' : ''}>${ACT[c]}</label><span class="hs"><input type="time" id="${id}-${c}i" aria-label="${ACT[c]}, hora de inicio" value="${i}"> a <input type="time" id="${id}-${c}f" aria-label="${ACT[c]}, hora de fin (opcional)" value="${f}"></span></div>`
+// Lee esos campos. Devuelve null si no hay actividad y un texto si hay algo mal.
+function leerTurno(id) {
+  const v = (c) => ({ on: $(`#${id}-${c}`).checked, i: $(`#${id}-${c}i`).value, f: $(`#${id}-${c}f`).value })
+  const p = v('p'),
+    g = v('g')
+  if (!p.on && !g.on) return null
+  for (const [x, c] of [
+    [p, 'p'],
+    [g, 'g'],
+  ]) {
+    if (x.on && !x.i) return `falta la hora de inicio de ${ACT[c].toLowerCase()}`
+    if (x.on && x.f && x.f <= x.i) return `${ACT[c].toLowerCase()} tiene que terminar después de empezar`
+  }
+  const a = p.on ? p : g
+  return { h: a.i, hf: a.f, hg: p.on && g.on ? g.i : '', hgf: p.on && g.on ? g.f : '', p: p.on, g: g.on }
 }
 const PIE = (t, x = '') =>
   `<p class="dan" id="err" role="alert"></p><div class="row"><button class="pri" value="ok">${t}</button>${x}<button type="button" class="lnk" data-a="cerrar">Cancelar</button></div>`
@@ -499,59 +521,79 @@ function dHorarios() {
         .sort()
         .pop() || (hoy.slice(5) > '11-30' ? +hoy.slice(0, 4) + 1 : hoy.slice(0, 4)) + '-12-15'
   abrir(
-    `<form data-f="horarios"><h2>Días habituales</h2><p class="mut">${esc(nE(U.eq))}. ${todos.length ? 'Los cambios corren desde la fecha que elijas. Lo anterior no se toca.' : 'El calendario se arma solo entre estas dos fechas.'}</p><div class="g2"><label>Desde<input id="h-desde" type="date" required value="${todos.length ? mas(hoy, 1) : hoy}"></label><label>Hasta<input id="h-hasta" type="date" required value="${fin}"></label></div>${[
+    `<form data-f="horarios"><h2>Días habituales</h2><p class="mut">${esc(nE(U.eq))}. ${todos.length ? 'Los cambios corren desde la fecha que elijas. Lo anterior no se toca.' : 'El calendario se arma solo entre estas dos fechas.'} La hora de fin es opcional: sirve para saber cuándo se libera la cancha.</p><div class="g2"><label>Desde<input id="h-desde" type="date" required value="${todos.length ? mas(hoy, 1) : hoy}"></label><label>Hasta<input id="h-hasta" type="date" required value="${fin}"></label></div>${[
       1, 2, 3, 4, 5, 6, 0,
     ]
       .map((d) => {
         const x = h.findLast((y) => y.d == d)
-        return `<div class="row hdia"><label class="ck"><input type="checkbox" id="h-${d}" ${x ? 'checked' : ''}>${cap(DIA[d])}</label><input type="time" id="hh-${d}" aria-label="Hora ${DIA[d]}" value="${x?.h || '20:00'}"><label class="ck"><input type="checkbox" id="hp-${d}" ${!x || x.p ? 'checked' : ''}>Pelota</label><label class="ck"><input type="checkbox" id="hg-${d}" ${x?.g ? 'checked' : ''}>Gimnasio</label></div>`
+        return `<fieldset class="hdia"><legend>${cap(DIA[d])}</legend>${TURNO('h' + d, 'p', x?.p ? hora(x, 'p') : ['20:00', ''], x?.p)}${TURNO('h' + d, 'g', x?.g ? hora(x, 'g') : ['19:00', ''], x?.g)}</fieldset>`
       })
       .join('')}${PIE('Guardar días')}</form>`,
   )
 }
 /* ---------- uso de cancha (admin) ---------- */
+const USO = [
+  ['p', 'Cancha'],
+  ['g', 'Gimnasio'],
+  ['pg', 'Cancha y gimnasio'],
+]
+const corto = (id) => `${eq(id).cat} ${RAMA[eq(id).rama].slice(0, 3)}.`
+// Cancha o gimnasio: por hora, para ver qué está libre. Los dos juntos: por categoría.
 function vUso() {
   U.sem = U.sem || L.lunesDe(HOY())
   const u = L.usoSemana(S.ses, U.sem, U.ua),
+    cat = U.ua == 'pg',
     ce = (l) =>
       l
-        .map((o) => {
-          const e = eq(o.s.e)
-          return `<button class="us ${o.k}${o.sus ? ' x' : ''}" data-a="verses" data-v="${o.s.id}" aria-label="${ACT[o.k]}: ${esc(nE(o.s.e))}${o.sus ? ', suspendido' : ''}">${esc(e.cat)} ${RAMA[e.rama].slice(0, 3)}.</button>`
-        })
-        .join('')
-  return `<div class="row"><h2>Uso de cancha</h2><span class="sp"></span><button class="pri" data-a="lamina" data-v="uso">Exportar</button></div>
+        .map(
+          (o) =>
+            `<button class="us ${o.k}${o.sus ? ' x' : ''}" data-a="verses" data-v="${o.s.id}" aria-label="${ACT[o.k]}: ${esc(nE(o.s.e))}, ${rango([o.i, o.f])}${o.sus ? ', suspendido' : ''}">${cat ? `${ACT[o.k]}<small>${rango([o.i, o.f])}</small>` : `${esc(corto(o.s.e))}${o.f ? `<small>hasta ${o.f}</small>` : ''}`}</button>`,
+        )
+        .join(''),
+    jun = (l) => (U.ua == 'p' && l.some(u.choca) ? 'jun' : ''),
+    lib = (f) => (!cat && u.libre(f) ? '<em class="lib">Libre</em>' : ''),
+    filas = cat
+      ? S.todos
+          .filter((e) => u.equipos.includes(e.id))
+          .map((e) => ({ t: corto(e.id), largo: nE(e.id), l: (f) => u.deEquipo(e.id, f) }))
+      : u.horas.map((h) => ({ t: h, l: (f) => u.celda(h, f) })),
+    cabeza = (f) => `${DC[D(f).getDay()]} ${fC(f)}`
+  return `<div class="row"><h2>${L.TITULO[U.ua]}</h2><span class="sp"></span><button class="pri" data-a="lamina" data-v="uso">Exportar</button></div>
   <div class="fecha"><button data-a="sem" data-v="-1" aria-label="Semana anterior">◀</button><h2>Del ${fC(u.dias[0])} al ${fC(u.dias[6])}</h2><button data-a="sem" data-v="1" aria-label="Semana siguiente">▶</button></div>
-  <div class="row"><div class="seg" role="group" aria-label="Actividad">${[
-    ['pg', 'Todo'],
-    ['p', 'Pelota'],
-    ['g', 'Gimnasio'],
-  ]
-    .map(([v, t]) => `<button data-a="usoact" data-v="${v}" aria-pressed="${U.ua == v}">${t}</button>`)
-    .join('')}</div><button data-a="sem" data-v="0">Esta semana</button></div>
+  <div class="row"><div class="seg" role="group" aria-label="Actividad">${USO.map(([v, t]) => `<button data-a="usoact" data-v="${v}" aria-pressed="${U.ua == v}">${t}</button>`).join('')}</div><button data-a="sem" data-v="0">Esta semana</button></div>
   ${
-    u.horas.length
-      ? `<table class="uso"><thead><tr><th>Hora</th>${u.dias.map((f) => `<th class="${f == HOY() ? 'hoy' : ''}">${DC[D(f).getDay()]} ${fC(f)}</th>`).join('')}</tr></thead><tbody>${u.horas
+    filas.length
+      ? `<table class="uso ${cat ? 'cat' : ''}"><thead><tr><th>${cat ? 'Categoría' : 'Hora'}</th>${u.dias.map((f) => `<th class="${f == HOY() ? 'hoy' : ''}">${cabeza(f)}${lib(f)}</th>`).join('')}</tr></thead><tbody>${filas
           .map(
-            (h) =>
-              `<tr><th>${h}</th>${u.dias
-                .map((f) => {
-                  const l = u.celda(h, f)
-                  return `<td class="${u.juntos(l) ? 'jun' : ''}">${ce(l)}</td>`
-                })
-                .join('')}</tr>`,
+            (r) =>
+              `<tr><th>${esc(r.t)}</th>${u.dias.map((f) => `<td class="${jun(r.l(f))}">${ce(r.l(f))}</td>`).join('')}</tr>`,
           )
           .join('')}</tbody></table>
-  <div class="usom">${u.dias
-    .map((f) => {
-      const hs = u.horas.map((h) => [h, u.celda(h, f)]).filter(([, l]) => l.length)
-      return `<section><h3 class="nob">${fD(f)}</h3>${hs.map(([h, l]) => `<div class="uh ${u.juntos(l) ? 'jun' : ''}"><b>${h}</b><div>${ce(l)}</div></div>`).join('') || '<p class="mut">Libre</p>'}</section>`
-    })
-    .join('')}</div>`
-      : '<div class="nota">No hay entrenamientos esta semana.</div>'
+  <div class="usom">${
+    cat
+      ? filas
+          .map(
+            (r) =>
+              `<section><h3 class="nob">${esc(r.largo)}</h3>${u.dias
+                .filter((f) => r.l(f).length)
+                .map((f) => `<div class="uh"><b>${DC[D(f).getDay()]} ${+f.slice(8)}</b><div>${ce(r.l(f))}</div></div>`)
+                .join('')}</section>`,
+          )
+          .join('')
+      : u.dias
+          .map(
+            (f) =>
+              `<section><h3 class="nob">${fD(f)}${lib(f)}</h3>${filas
+                .filter((r) => r.l(f).length)
+                .map((r) => `<div class="uh ${jun(r.l(f))}"><b>${r.t}</b><div>${ce(r.l(f))}</div></div>`)
+                .join('')}</section>`,
+          )
+          .join('')
+  }</div>`
+      : `<div class="nota">No hay entrenamientos esta semana${cat ? '' : `: ${U.ua == 'p' ? 'la cancha' : 'el gimnasio'} está libre todos los días`}.</div>`
   }
-  <div class="ley"><span>${FICHA('p')} Pelota</span><span>${FICHA('g')} Gimnasio</span><span><i style="background:var(--warn);border:1px solid currentColor"></i>Más de un equipo con pelota a la misma hora</span><span><s>Equipo</s> Suspendido</span></div>
-  <p class="mut">Muestra la hora de inicio. Tocá un equipo para ver su lista.</p>`
+  <div class="ley">${U.ua.includes('p') ? `<span>${FICHA('p')} Pelota</span>` : ''}${U.ua.includes('g') ? `<span>${FICHA('g')} Gimnasio</span>` : ''}${U.ua == 'p' ? '<span><i style="background:var(--warn);border:1px solid currentColor"></i>Equipos que se superponen en la cancha</span>' : ''}<span><s>Equipo</s> Suspendido</span></div>
+  <p class="mut">Tocá un entrenamiento para ver su lista.</p>`
 }
 
 /* ---------- exportar calendario ---------- */
@@ -568,10 +610,22 @@ function dLamina(que) {
   X.que = que
   X.mes = que == 'uso' ? mas(U.sem, 3).slice(0, 7) : U.mes
   X.alc = que == 'uso' ? 'sem' : ''
+  X.act = que == 'uso' ? U.ua : 'pg'
   const cual = (m) => cap(MES[+m.slice(5) - 1]) + ' ' + m.slice(0, 4)
   abrir(
-    `<div class="c"><h2>${que == 'uso' ? 'Exportar uso de cancha' : 'Exportar calendario'}</h2><p class="mut">${que == 'uso' ? 'Todos los equipos, por semana.' : esc(nE(U.eq)) + '. Muestra días, horarios y actividad, sin asistencias.'}</p>
-    <div class="g2">${que == 'uso' ? `<label>Período<select id="la-alc"><option value="sem">Semana del ${fC(U.sem)}</option><option value="mes">Mes completo</option></select></label>` : ''}<label id="la-mesl" ${que == 'uso' ? 'hidden' : ''}>Mes<select id="la-mes">${meses()
+    `<div class="c"><h2>${que == 'uso' ? 'Exportar calendario de cancha' : 'Exportar calendario'}</h2><p class="mut">${que == 'uso' ? 'Todos los equipos, por semana. Cancha o gimnasio solos muestran qué está libre; los dos juntos, a qué hora entrena cada categoría.' : esc(nE(U.eq)) + '. Muestra días, horarios y actividad, sin asistencias.'}</p>
+    <div class="g2"><label>Actividad<select id="la-act">${(que == 'uso'
+      ? USO
+      : [
+          ['pg', 'Pelota y gimnasio'],
+          ['p', 'Solo pelota'],
+          ['g', 'Solo gimnasio'],
+        ]
+    )
+      .map(([v, t]) => `<option value="${v}" ${v == X.act ? 'selected' : ''}>${t}</option>`)
+      .join(
+        '',
+      )}</select></label>${que == 'uso' ? `<label>Período<select id="la-alc"><option value="sem">Semana del ${fC(U.sem)}</option><option value="mes">Mes completo</option></select></label>` : ''}<label id="la-mesl" ${que == 'uso' ? 'hidden' : ''}>Mes<select id="la-mes">${meses()
       .map((m) => `<option value="${m}" ${m == X.mes ? 'selected' : ''}>${cual(m)}</option>`)
       .join('')}</select></label></div>
     <div id="la-ver" class="ver"><p class="mut">Preparando…</p></div>
@@ -599,10 +653,10 @@ async function armarLamina() {
     const pie = PRUEBA ? 'Datos de prueba' : '',
       l =
         X.que == 'mes'
-          ? [await L.laminaMes({ escudo: ESC, titulo: nE(U.eq), mes: X.mes, sesiones: sesEq(U.eq), pie })]
+          ? [await L.laminaMes({ escudo: ESC, titulo: nE(U.eq), mes: X.mes, sesiones: sesEq(U.eq), act: X.act, pie })]
           : await Promise.all(
               (X.alc == 'sem' ? [U.sem] : L.semanasDelMes(X.mes)).map((lunes) =>
-                L.laminaSemana({ escudo: ESC, sesiones: S.ses, lunes, act: U.ua, equipo: eq, pie }),
+                L.laminaSemana({ escudo: ESC, sesiones: S.ses, lunes, act: X.act, equipos: S.todos, pie }),
               ),
             )
     const foto = await L.aArchivo(L.apilar(l), 'jpg')
@@ -621,8 +675,8 @@ async function armarLamina() {
 const nombreLamina = (t) =>
   norm(
     X.que == 'mes'
-      ? `calendario-${nE(U.eq)}-${X.mes}`
-      : `uso-${U.ua == 'g' ? 'gimnasio' : U.ua == 'p' ? 'cancha' : 'cancha-gimnasio'}-${X.alc == 'sem' ? U.sem : X.mes}`,
+      ? `calendario-${nE(U.eq)}-${{ p: 'pelota-', g: 'gimnasio-', pg: '' }[X.act]}${X.mes}`
+      : `${{ p: 'uso-cancha', g: 'uso-gimnasio', pg: 'entrenamientos' }[X.act]}-${X.alc == 'sem' ? U.sem : X.mes}`,
   ).replace(/[^a-z0-9]+/g, '-') +
   '.' +
   t
@@ -1495,7 +1549,7 @@ const A_ = {
       `<div class="c"><h2>Listas pendientes</h2>${pendientes()
         .map(
           (x) =>
-            `<button class="op" data-a="ir" data-v="${x.id}"><b>${fD(x.f)}, ${x.h} h</b><br><span class="mut">${cap(vence(x.f))}</span></button>`,
+            `<button class="op" data-a="ir" data-v="${x.id}"><b>${fD(x.f)}, ${horario(x)}</b><br><span class="mut">${cap(vence(x.f))}</span></button>`,
         )
         .join('')}<div class="row"><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
     )
@@ -1845,16 +1899,18 @@ const F_ = {
   },
   especial() {
     const f = $('#x-f').value,
-      h = $('#x-h').value,
-      act = ($('#x-p').checked ? 'p' : '') + ($('#x-g').checked ? 'g' : '')
-    if (!act) return err('Elegí pelota, gimnasio o ambos.')
+      t = leerTurno('x')
+    if (!t) return err('Elegí pelota, gimnasio o ambos.')
+    if (typeof t == 'string') return err(`${cap(t)}.`)
+    const { p, g, ...hs } = t,
+      act = (p ? 'p' : '') + (g ? 'g' : '')
     if (!enPlazo(f)) return err('Como entrenador podés agregar fechas de hasta 15 días atrás.')
-    if (S.ses.some((s) => s.e == U.eq && s.f == f && s.h == h))
+    if (S.ses.some((s) => s.e == U.eq && s.f == f && s.h == hs.h))
       return err('Ya hay un entrenamiento ese día a esa hora.')
     U.mes = f.slice(0, 7)
     const tit = $('#x-tit').value.trim()
     cerrar()
-    guardarYAvisar(M.crearEspecial(U.eq, { f, h, tit, act }), 'Fecha especial agregada: ' + fD(f) + '.')
+    guardarYAvisar(M.crearEspecial(U.eq, { f, ...hs, tit, act }), 'Fecha especial agregada: ' + fD(f) + '.')
   },
   horarios() {
     const n = [],
@@ -1862,13 +1918,11 @@ const F_ = {
       a = $('#h-hasta').value
     if (a < de) return err('"Hasta" tiene que ser posterior a "Desde".')
     if (dias(de, a) > 400) return err('El período puede ser de hasta un año.')
-    for (let d = 0; d < 7; d++)
-      if ($('#h-' + d).checked) {
-        const p = $('#hp-' + d).checked,
-          g = $('#hg-' + d).checked
-        if (!p && !g) return err(`Elegí pelota o gimnasio para el ${DIA[d]}.`)
-        n.push({ d, h: $('#hh-' + d).value || '20:00', p, g })
-      }
+    for (let d = 0; d < 7; d++) {
+      const t = leerTurno('h' + d)
+      if (typeof t == 'string') return err(`${cap(DIA[d])}: ${t}.`)
+      if (t) n.push({ d, ...t })
+    }
     irA()
     cerrar()
     guardarYAvisar(M.guardarHorarios(U.eq, n, de, a), 'Días habituales guardados. El calendario ya está actualizado.')
@@ -2020,6 +2074,10 @@ document.addEventListener('change', (e) => {
         err(x.mensaje)
       },
     )
+  }
+  if (t.id == 'la-act') {
+    X.act = t.value
+    armarLamina()
   }
   if (t.id == 'la-mes') {
     X.mes = t.value

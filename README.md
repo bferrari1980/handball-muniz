@@ -40,6 +40,15 @@ No hay claves secretas: los valores de `src/config.js` son públicos por diseño
 - **Alguien se va del club:** Usuarios > Revocar acceso. El corte es inmediato.
 - **Temporada nueva:** en Calendario > Editar días habituales, poner las fechas nuevas de cada equipo.
 
+## Horarios y cancha
+
+En Calendario > Editar días habituales, pelota y gimnasio tienen cada uno su inicio y su fin (el fin es opcional). La sección Cancha del admin muestra todos los equipos por semana:
+
+- **Cancha** o **Gimnasio** solos: por hora, con los días libres señalados. En cancha avisa si dos equipos se superponen.
+- **Cancha y gimnasio**: por categoría, con día y hora de cada actividad.
+
+Lo mismo se elige al exportar en PDF, PNG o JPG.
+
 ## Fotos
 
 1. En Jugadores > Pedir fotos, un admin abre la carga y copia el mensaje con el link `/foto`.

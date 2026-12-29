@@ -139,7 +139,7 @@ service cloud.firestore {
       match /entrenamientos/{id} {
         function valida() {
           let d = request.resource.data;
-          return d.keys().hasOnly(['f', 'h', 't', 'tit', 'act', 'p', 'g'])
+          return d.keys().hasOnly(['f', 'h', 'hf', 'hg', 'hgf', 't', 'tit', 'act', 'p', 'g'])
             && d.f is string && d.f.size() == 10 && id[0:10] == d.f
             && d.t in ['h', 'x'] && d.act in ['p', 'g', 'pg'];
         }

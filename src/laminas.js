@@ -1,6 +1,6 @@
 // Dibuja las láminas del calendario (mes de un equipo y uso de cancha semanal)
 // en un canvas A4 apaisado. De ahí salen el PDF, el PNG y el JPG.
-import { D, DIA, MES, HOY, cap, fC, fL, iso, mas, p2, ACT, RAMA } from './util.js'
+import { D, DIA, MES, HOY, cap, fC, fL, hora, iso, mas, p2, rango, ACT, RAMA } from './util.js'
 
 const W = 2000
 const H = 1414
@@ -18,7 +18,7 @@ const cargarImagen = (src) =>
     i.src = src
   })
 
-async function hoja(escudo, titulo, derecha, pie) {
+async function hoja(escudo, titulo, derecha, pie, act) {
   await Promise.all([document.fonts.load(T(700, 40)), document.fonts.load(T(600, 40))])
   const c = document.createElement('canvas')
   c.width = W
@@ -49,7 +49,7 @@ async function hoja(escudo, titulo, derecha, pie) {
   let px = M
   const y = H - 34
   x.font = T(600, 28)
-  for (const k of ['p', 'g']) {
+  for (const k of act) {
     x.fillStyle = COLOR[k]
     x.beginPath()
     x.roundRect(px, y - 22, 26, 26, 6)
@@ -87,9 +87,9 @@ function bloque(x, texto, act, sus, bx, by, bw, bh) {
 
 const acts = (s) => ['p', 'g'].filter((c) => s[c])
 
-export async function laminaMes({ escudo, titulo, mes, sesiones, pie }) {
+export async function laminaMes({ escudo, titulo, mes, sesiones, act, pie }) {
   const [a, m] = mes.split('-').map(Number)
-  const { c, x } = await hoja(escudo, titulo, `${cap(MES[m - 1])} ${a}`, pie)
+  const { c, x } = await hoja(escudo, titulo, `${cap(MES[m - 1])} ${a}`, pie, act)
   const dias = new Date(a, m, 0).getDate()
   const corre = (new Date(a, m - 1, 1).getDay() + 6) % 7
   const filas = Math.ceil((corre + dias) / 7)
@@ -105,7 +105,7 @@ export async function laminaMes({ escudo, titulo, mes, sesiones, pie }) {
     const i = corre + n - 1
     const cx = M + (i % 7) * cw
     const cy = y0 + Math.floor(i / 7) * ch
-    const hoy = sesiones.filter((s) => s.f === mes + '-' + p2(n))
+    const hoy = sesiones.filter((s) => s.f === mes + '-' + p2(n) && acts(s).some((k) => act.includes(k)))
     x.fillStyle = hoy.length ? '#fff' : '#f5f5f5'
     x.fillRect(cx, cy, cw, ch)
     x.strokeStyle = LINEA
@@ -124,7 +124,13 @@ export async function laminaMes({ escudo, titulo, mes, sesiones, pie }) {
       achicar(x, tit, 600, 26, cw - 78)
       x.fillText(tit, cx + 62, cy + 37)
     }
-    const items = hoy.flatMap((s) => acts(s).map((k) => ({ t: `${s.h}  ${ACT[k]}`, k, sus: s[k].e === 'sus' })))
+    const items = hoy
+      .flatMap((s) =>
+        acts(s)
+          .filter((k) => act.includes(k))
+          .map((k) => ({ i: hora(s, k)[0], t: `${rango(hora(s, k))}  ${ACT[k]}`, k, sus: s[k].e === 'sus' })),
+      )
+      .sort((a, b) => a.i.localeCompare(b.i))
     const bh = Math.min(48, (ch - 58) / Math.max(1, items.length) - 6)
     items.forEach((o, j) =>
       bloque(x, o.t + (o.sus ? ' (suspendido)' : ''), o.k, o.sus, cx + 9, cy + 52 + j * (bh + 6), cw - 18, bh),
@@ -141,38 +147,53 @@ export const semanasDelMes = (mes) => {
   return l
 }
 
-// Sesiones de una semana ordenadas por hora y día. `act`: 'pg', 'p' o 'g'.
+// Una semana de todos los equipos. `act`: 'p' cancha, 'g' gimnasio, 'pg' las dos.
 export function usoSemana(sesiones, lunes, act) {
   const dias = Array.from({ length: 7 }, (_, i) => mas(lunes, i))
-  const ss = sesiones.filter((s) => s.f >= dias[0] && s.f <= dias[6] && acts(s).some((k) => act.includes(k)))
-  const horas = [...new Set(ss.map((s) => s.h))].sort()
-  const celda = (h, f) =>
-    ss
-      .filter((s) => s.h === h && s.f === f)
-      .flatMap((s) =>
-        acts(s)
-          .filter((k) => act.includes(k))
-          .map((k) => ({ s, k, sus: s[k].e === 'sus' })),
-      )
-      .sort((a, b) => (a.k === b.k ? 0 : a.k === 'p' ? -1 : 1))
-  // Más de un equipo con pelota en el mismo horario de inicio.
-  const juntos = (l) => l.filter((o) => o.k === 'p' && !o.sus).length > 1
-  return { dias, horas, celda, juntos }
+  const items = sesiones
+    .filter((s) => s.f >= dias[0] && s.f <= dias[6])
+    .flatMap((s) =>
+      acts(s)
+        .filter((k) => act.includes(k))
+        .map((k) => ({ s, k, i: hora(s, k)[0], f: hora(s, k)[1], sus: s[k].e === 'sus' })),
+    )
+    .sort((a, b) => a.i.localeCompare(b.i))
+  const horas = [...new Set(items.map((o) => o.i))].sort()
+  const vivos = items.filter((o) => !o.sus)
+  // Se pisan si empiezan juntos o si uno empieza antes de que termine el otro.
+  const pisa = (a, b) => a.i === b.i || (a.i < b.i ? a.f > b.i : b.f > a.i)
+  const choca = (o) =>
+    o.k === 'p' && !o.sus && vivos.some((q) => q !== o && q.k === 'p' && q.s.f === o.s.f && pisa(o, q))
+  return {
+    dias,
+    horas,
+    choca,
+    celda: (h, f) => items.filter((o) => o.i === h && o.s.f === f),
+    libre: (f) => !vivos.some((o) => o.s.f === f),
+    equipos: [...new Set(items.map((o) => o.s.e))],
+    deEquipo: (e, f) => items.filter((o) => o.s.e === e && o.s.f === f),
+  }
 }
+export const TITULO = { p: 'Uso de cancha', g: 'Uso de gimnasio', pg: 'Entrenamientos por categoría' }
 
-export async function laminaSemana({ escudo, sesiones, lunes, act, equipo, pie }) {
+// Cancha o gimnasio: filas por hora, para ver qué está libre.
+// Las dos juntas: filas por categoría, como ayuda memoria.
+export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie }) {
   const u = usoSemana(sesiones, lunes, act)
-  const titulo = act === 'p' ? 'Uso de cancha' : act === 'g' ? 'Uso de gimnasio' : 'Uso de cancha y gimnasio'
-  const { c, x } = await hoja(escudo, titulo, `Del ${fC(u.dias[0])} al ${fL(u.dias[6])}`, pie)
-  if (act.includes('p')) {
+  const { c, x } = await hoja(escudo, TITULO[act], `Del ${fC(u.dias[0])} al ${fL(u.dias[6])}`, pie, act)
+  const nombre = (id) => {
+    const e = equipos.find((q) => q.id === id)
+    return `${e.cat} ${RAMA[e.rama].slice(0, 3)}.`
+  }
+  if (act === 'p') {
     x.font = T(600, 28)
     x.fillStyle = '#ffe9ae'
-    x.fillRect(W / 2 - 360, H - 58, 30, 30)
+    x.fillRect(W / 2 - 300, H - 58, 30, 30)
     x.fillStyle = GRIS
-    x.fillText('Más de un equipo con pelota a la misma hora', W / 2 - 318, H - 34)
+    x.fillText('Equipos que se superponen en la cancha', W / 2 - 258, H - 34)
   }
   const y0 = 262
-  const hw = 124
+  const hw = act === 'pg' ? 236 : 124
   const cw = (W - 2 * M - hw) / 7
   x.fillStyle = '#171717'
   x.font = T(700, 32)
@@ -185,10 +206,13 @@ export async function laminaSemana({ escudo, sesiones, lunes, act, equipo, pie }
     x.fillText('No hay entrenamientos esta semana.', M, y0 + 90)
     return c
   }
-  const filas = u.horas.map((h) => {
-    const celdas = u.dias.map((f) => u.celda(h, f))
-    return { h, celdas, n: Math.max(1, ...celdas.map((l) => l.length)) }
-  })
+  const filas = (
+    act === 'pg'
+      ? equipos
+          .filter((e) => u.equipos.includes(e.id))
+          .map((e) => ({ t: nombre(e.id), celdas: u.dias.map((f) => u.deEquipo(e.id, f)) }))
+      : u.horas.map((h) => ({ t: h, celdas: u.dias.map((f) => u.celda(h, f)) }))
+  ).map((f) => ({ ...f, n: Math.max(1, ...f.celdas.map((l) => l.length)) }))
   const total = filas.reduce((t, f) => t + f.n, 0)
   const paso = Math.min(58, (H - 84 - y0 - filas.length * 16) / total)
   let y = y0
@@ -198,19 +222,28 @@ export async function laminaSemana({ escudo, sesiones, lunes, act, equipo, pie }
     x.lineWidth = 2
     x.strokeRect(M, y, hw, alto)
     x.fillStyle = '#171717'
-    x.font = T(700, Math.min(42, alto * 0.7))
-    x.fillText(f.h, M + 14, y + Math.min(alto - 12, 46))
+    achicar(x, f.t, 700, Math.min(act === 'pg' ? 36 : 42, alto * 0.7), hw - 24)
+    x.fillText(f.t, M + 14, y + Math.min(alto - 12, 46))
     f.celdas.forEach((l, i) => {
       const cx = M + hw + i * cw
-      x.fillStyle = u.juntos(l) ? '#ffe9ae' : l.length ? '#fff' : '#f5f5f5'
+      x.fillStyle = act === 'p' && l.some(u.choca) ? '#ffe9ae' : l.length ? '#fff' : '#f5f5f5'
       x.fillRect(cx, y, cw, alto)
       x.strokeRect(cx, y, cw, alto)
       l.forEach((o, j) => {
-        const e = equipo(o.s.e)
-        bloque(x, `${e.cat} ${RAMA[e.rama].slice(0, 3)}.`, o.k, o.sus, cx + 8, y + 8 + j * paso, cw - 16, paso - 6)
+        const t = act === 'pg' ? `${ACT[o.k]} ${rango([o.i, o.f])}` : nombre(o.s.e) + (o.f ? ` hasta ${o.f}` : '')
+        bloque(x, t, o.k, o.sus, cx + 8, y + 8 + j * paso, cw - 16, paso - 6)
       })
     })
     y += alto
+  }
+  if (act !== 'pg') {
+    x.textAlign = 'center'
+    x.font = T(700, 52)
+    x.fillStyle = '#171717'
+    u.dias.forEach((f, i) => {
+      if (u.horas.every((h) => !u.celda(h, f).length)) x.fillText('LIBRE', M + hw + cw * (i + 0.5), (y0 + y) / 2 + 18)
+    })
+    x.textAlign = 'left'
   }
   return c
 }

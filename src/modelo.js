@@ -9,10 +9,10 @@
 //   fotos/{j}                              foto aprobada, quien autorizó, by, el
 //   fotolink/{clave}                       j, eqs (para validar en la página pública /foto)
 //   config/fotos                           abierto (si se reciben fotos)
-//   equipos/{e}                            cat, rama, arch, hor[{d,h,p,g,desde,hasta}]
+//   equipos/{e}                            cat, rama, arch, hor[{d,h,hf,hg,hgf,p,g,desde,hasta}]
 //   equipos/{e}/plantel/{j}                copia de la ficha + num, pos, alta, baja, mini, les[], fl
 //   equipos/{e}/fotos/{j}                  foto enviada, esperando aprobación
-//   equipos/{e}/entrenamientos/{f_hhmm}    f, h, t, tit, act, p{e,l,m,by,at}, g{...}
+//   equipos/{e}/entrenamientos/{f_hhmm}    f, h, hf, hg, hgf, t, tit, act, p{e,l,m,by,at}, g{...}
 //
 // Los entrenamientos habituales NO se guardan de antemano: se calculan con equipos.hor.
 // El documento aparece recién cuando se carga la lista o se suspende.
@@ -204,6 +204,7 @@ export const inicioTemporada = () => {
   return l.length ? l.sort()[0] : HOY()
 }
 
+const horas = (o) => ({ h: o.h, hf: o.hf || '', hg: o.hg || '', hgf: o.hgf || '' })
 const vacia = () => ({ e: 'sin', l: {}, m: '' })
 const idSes = (f, h) => f + '_' + h.replace(':', '')
 
@@ -247,7 +248,7 @@ function armar() {
         doc: d.id,
         e: e.id,
         f: d.f,
-        h: d.h,
+        ...horas(d),
         t: d.t,
         tit: d.tit || '',
         guardado: true,
@@ -261,14 +262,19 @@ function armar() {
       while (D(f).getDay() !== h.d) f = mas(f, 1)
       for (; f <= h.hasta; f = mas(f, 7)) {
         const id = idSes(f, h.h)
-        if (hay.has(id)) continue
+        if (hay.has(id)) {
+          // Ya guardado (por ejemplo, suspendido) y todavía no pasó: vale el horario vigente.
+          const s = f > HOY() && S.ses.find((x) => x.e === e.id && x.doc === id && x.t === 'h')
+          if (s) Object.assign(s, horas(h))
+          continue
+        }
         hay.add(id)
         S.ses.push({
           id: e.id + '|' + id,
           doc: id,
           e: e.id,
           f,
-          h: h.h,
+          ...horas(h),
           t: 'h',
           tit: '',
           act: (h.p ? 'p' : '') + (h.g ? 'g' : ''),
@@ -322,11 +328,11 @@ export const guardarSesion = (s, cambios) =>
     [
       'campos',
       `equipos/${s.e}/entrenamientos/${s.doc}`,
-      { f: s.f, h: s.h, t: s.t, tit: s.tit, act: s.act, ...cambios },
+      { f: s.f, ...horas(s), t: s.t, tit: s.tit, act: s.act, ...cambios },
     ],
   ])
-export const crearEspecial = (e, { f, h, tit, act }) =>
-  escribir([['set', `equipos/${e}/entrenamientos/${idSes(f, h)}`, { f, h, t: 'x', tit, act }]])
+export const crearEspecial = (e, { f, tit, act, ...hs }) =>
+  escribir([['set', `equipos/${e}/entrenamientos/${idSes(f, hs.h)}`, { f, ...horas(hs), t: 'x', tit, act }]])
 export const borrarSesion = (s) => escribir([['borrar', `equipos/${s.e}/entrenamientos/${s.doc}`]])
 
 export async function buscarDni(dni) {
@@ -434,7 +440,11 @@ export const editarEquipo = (id, datos) => escribir([['campos', 'equipos/' + id,
 
 // Cambia los días habituales desde una fecha, sin tocar lo anterior.
 export function guardarHorarios(e, nuevos, desde, hasta) {
-  const igual = (a, b) => a.d === b.d && a.h === b.h && !!a.p === !!b.p && !!a.g === !!b.g
+  const igual = (a, b) =>
+    a.d === b.d &&
+    ['h', 'hf', 'hg', 'hgf'].every((k) => (a[k] || '') === (b[k] || '')) &&
+    !!a.p === !!b.p &&
+    !!a.g === !!b.g
   const viejos = (S.equipos.find((x) => x.id === e).hor || []).filter((h) => h.desde < desde)
   const cerrados = viejos.map((h) => ({ ...h, hasta: h.hasta < desde ? h.hasta : mas(desde, -1) }))
   const seguidos = []
