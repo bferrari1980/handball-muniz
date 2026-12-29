@@ -42,10 +42,10 @@ No hay claves secretas: los valores de `src/config.js` son públicos por diseño
 
 ## Horarios y cancha
 
-En Calendario > Editar días habituales, pelota y gimnasio tienen cada uno su inicio y su fin (el fin es opcional). La sección Cancha del admin muestra todos los equipos por semana:
+En Calendario > Editar días habituales, pelota y gimnasio tienen cada uno su inicio y su fin. La sección Cancha del admin muestra todos los equipos por semana:
 
-- **Cancha** o **Gimnasio** solos: por hora, con los días libres señalados. En cancha avisa si dos equipos se superponen.
-- **Cancha y gimnasio**: por categoría, con día y hora de cada actividad.
+- **Cancha** o **Gimnasio** solos: grilla de media hora, con los días libres señalados. En cancha avisa si dos equipos se superponen.
+- **Cancha y gimnasio**: por categoría, con día y hora de cada actividad. Se pueden elegir una o varias categorías.
 
 Lo mismo se elige al exportar en PDF, PNG o JPG.
 

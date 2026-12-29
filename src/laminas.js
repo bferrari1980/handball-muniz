@@ -85,6 +85,27 @@ function bloque(x, texto, act, sus, bx, by, bw, bh) {
   if (sus) x.fillRect(bx + 10, by + bh / 2, x.measureText(texto).width, 2)
 }
 
+// Bloque de la grilla: categoría y rama, en una o dos líneas según el lugar.
+function cartel(x, e, o, bx, by, bw, bh) {
+  x.fillStyle = o.sus ? '#e4e4e4' : COLOR[o.k]
+  x.beginPath()
+  x.roundRect(bx, by, bw, bh, 7)
+  x.fill()
+  x.fillStyle = o.sus ? GRIS : '#fff'
+  const rama = RAMA[e.rama].slice(0, 3) + '.' + (o.f ? '' : ' (falta fin)')
+  const una = `${e.cat} ${rama}`
+  x.font = T(600, 30)
+  const lineas = bh > 62 && x.measureText(una).width > bw - 20 ? [e.cat, rama] : [una]
+  const tope = Math.min(32, Math.floor((bh - 8) / lineas.length))
+  const px = Math.min(...lineas.map((t) => achicar(x, t, 600, tope, bw - 16)))
+  x.font = T(600, px)
+  lineas.forEach((t, i) => {
+    const y = by + 8 + i * px * 1.12
+    x.fillText(t, bx + 9, y + px * 0.86)
+    if (o.sus) x.fillRect(bx + 9, y + px * 0.55, x.measureText(t).width, 2)
+  })
+}
+
 const acts = (s) => ['p', 'g'].filter((c) => s[c])
 
 export async function laminaMes({ escudo, titulo, mes, sesiones, act, pie }) {
@@ -158,7 +179,6 @@ export function usoSemana(sesiones, lunes, act) {
         .map((k) => ({ s, k, i: hora(s, k)[0], f: hora(s, k)[1], sus: s[k].e === 'sus' })),
     )
     .sort((a, b) => a.i.localeCompare(b.i))
-  const horas = [...new Set(items.map((o) => o.i))].sort()
   const vivos = items.filter((o) => !o.sus)
   // Se pisan si empiezan juntos o si uno empieza antes de que termine el otro.
   const pisa = (a, b) => a.i === b.i || (a.i < b.i ? a.f > b.i : b.f > a.i)
@@ -166,28 +186,69 @@ export function usoSemana(sesiones, lunes, act) {
     o.k === 'p' && !o.sus && vivos.some((q) => q !== o && q.k === 'p' && q.s.f === o.s.f && pisa(o, q))
   return {
     dias,
-    horas,
+    items,
     choca,
-    celda: (h, f) => items.filter((o) => o.i === h && o.s.f === f),
     libre: (f) => !vivos.some((o) => o.s.f === f),
     equipos: [...new Set(items.map((o) => o.s.e))],
     deEquipo: (e, f) => items.filter((o) => o.s.e === e && o.s.f === f),
   }
 }
+// Grilla de media hora: el lugar de cada bloque dice cuándo empieza y termina.
+const PASO = 30
+const minutos = (h) => +h.slice(0, 2) * 60 + +h.slice(3)
+export function grilla(items, dias) {
+  const l = items.map((o) => {
+    const a = minutos(o.i)
+    // Sin hora de fin se dibuja solo la primera media hora.
+    return { ...o, o, a, b: o.f ? minutos(o.f) : a + PASO }
+  })
+  const desde = Math.floor(Math.min(...l.map((q) => q.a)) / PASO) * PASO
+  const hasta = Math.ceil(Math.max(...l.map((q) => q.b)) / PASO) * PASO
+  const horas = []
+  for (let m = desde; m < hasta; m += PASO) horas.push(`${p2(Math.floor(m / 60))}:${p2(m % 60)}`)
+  const bloques = (f) => {
+    const dia = l.filter((q) => q.s.f === f).sort((x, y) => x.a - y.a || y.b - x.b)
+    // Los que coinciden van uno al lado del otro.
+    let grupo = []
+    let fin = 0
+    const cerrar = () => {
+      const n = Math.max(0, ...grupo.map((q) => q.carril + 1))
+      grupo.forEach((q) => (q.de = n))
+      grupo = []
+    }
+    for (const q of dia) {
+      if (q.a >= fin) cerrar()
+      const libre = grupo.reduce((m, g) => m.set(g.carril, Math.max(m.get(g.carril) || 0, g.b)), new Map())
+      q.carril = [...libre.keys()].sort((x, y) => x - y).find((c) => libre.get(c) <= q.a) ?? libre.size
+      grupo.push(q)
+      fin = Math.max(fin, q.b)
+    }
+    cerrar()
+    return dia.map((q) => ({
+      o: q.o,
+      y: (q.a - desde) / PASO,
+      alto: (q.b - q.a) / PASO,
+      x: q.carril / q.de,
+      ancho: 1 / q.de,
+    }))
+  }
+  return { horas, bloques }
+}
 export const TITULO = { p: 'Uso de cancha', g: 'Uso de gimnasio', pg: 'Entrenamientos por categoría' }
 
-// Cancha o gimnasio: filas por hora, para ver qué está libre.
+// Cancha o gimnasio: grilla de media hora, para ver qué está libre.
 // Las dos juntas: filas por categoría, como ayuda memoria.
 export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie }) {
   const u = usoSemana(sesiones, lunes, act)
   const { c, x } = await hoja(escudo, TITULO[act], `Del ${fC(u.dias[0])} al ${fL(u.dias[6])}`, pie, act)
+  const equipo = (id) => equipos.find((q) => q.id === id)
   const nombre = (id) => {
-    const e = equipos.find((q) => q.id === id)
+    const e = equipo(id)
     return `${e.cat} ${RAMA[e.rama].slice(0, 3)}.`
   }
   if (act === 'p') {
     x.font = T(600, 28)
-    x.fillStyle = '#ffe9ae'
+    x.fillStyle = '#ffd35c'
     x.fillRect(W / 2 - 300, H - 58, 30, 30)
     x.fillStyle = GRIS
     x.fillText('Equipos que se superponen en la cancha', W / 2 - 258, H - 34)
@@ -200,19 +261,66 @@ export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie 
   x.textAlign = 'center'
   u.dias.forEach((f, i) => x.fillText(`${cap(DIA[D(f).getDay()])} ${fC(f)}`, M + hw + cw * (i + 0.5), y0 - 18))
   x.textAlign = 'left'
-  if (!u.horas.length) {
+  if (!u.items.length) {
     x.font = T(600, 44)
     x.fillStyle = GRIS
     x.fillText('No hay entrenamientos esta semana.', M, y0 + 90)
     return c
   }
-  const filas = (
-    act === 'pg'
-      ? equipos
-          .filter((e) => u.equipos.includes(e.id))
-          .map((e) => ({ t: nombre(e.id), celdas: u.dias.map((f) => u.deEquipo(e.id, f)) }))
-      : u.horas.map((h) => ({ t: h, celdas: u.dias.map((f) => u.celda(h, f)) }))
-  ).map((f) => ({ ...f, n: Math.max(1, ...f.celdas.map((l) => l.length)) }))
+  if (act !== 'pg') {
+    const g = grilla(u.items, u.dias)
+    const fh = Math.min(74, (H - 84 - y0) / g.horas.length)
+    const alto = fh * g.horas.length
+    x.lineWidth = 2
+    x.strokeStyle = LINEA
+    u.dias.forEach((f, i) => {
+      x.fillStyle = u.libre(f) ? '#f5f5f5' : '#fff'
+      x.fillRect(M + hw + i * cw, y0, cw, alto)
+    })
+    g.horas.forEach((h, i) => {
+      x.fillStyle = '#171717'
+      x.font = T(700, Math.min(34, fh * 0.72))
+      x.fillText(h, M + 14, y0 + i * fh + Math.min(fh * 0.72, 36))
+    })
+    x.beginPath()
+    for (let i = 0; i <= g.horas.length; i++) {
+      x.moveTo(M, y0 + i * fh)
+      x.lineTo(W - M, y0 + i * fh)
+    }
+    for (let i = 0; i <= 8; i++) {
+      const cx = i ? M + hw + (i - 1) * cw : M
+      x.moveTo(cx, y0)
+      x.lineTo(cx, y0 + alto)
+    }
+    x.stroke()
+    u.dias.forEach((f, i) => {
+      const cx = M + hw + i * cw
+      const l = g.bloques(f)
+      for (const b of l) {
+        const bx = cx + b.x * cw
+        const by = y0 + b.y * fh
+        if (act === 'p' && u.choca(b.o)) {
+          x.fillStyle = '#ffd35c'
+          x.fillRect(bx + 1, by + 1, b.ancho * cw - 2, b.alto * fh - 2)
+        }
+        cartel(x, equipo(b.o.s.e), b.o, bx + 6, by + 6, b.ancho * cw - 12, b.alto * fh - 12)
+      }
+      if (!l.length) {
+        x.textAlign = 'center'
+        x.font = T(700, 52)
+        x.fillStyle = '#171717'
+        x.fillText('LIBRE', cx + cw / 2, y0 + alto / 2 + 18)
+        x.textAlign = 'left'
+      }
+    })
+    return c
+  }
+  const filas = equipos
+    .filter((e) => u.equipos.includes(e.id))
+    .map((e) => {
+      const celdas = u.dias.map((f) => u.deEquipo(e.id, f))
+      return { t: nombre(e.id), celdas, n: Math.max(1, ...celdas.map((l) => l.length)) }
+    })
   const total = filas.reduce((t, f) => t + f.n, 0)
   const paso = Math.min(58, (H - 84 - y0 - filas.length * 16) / total)
   let y = y0
@@ -222,28 +330,19 @@ export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie 
     x.lineWidth = 2
     x.strokeRect(M, y, hw, alto)
     x.fillStyle = '#171717'
-    achicar(x, f.t, 700, Math.min(act === 'pg' ? 36 : 42, alto * 0.7), hw - 24)
+    achicar(x, f.t, 700, Math.min(36, alto * 0.7), hw - 24)
     x.fillText(f.t, M + 14, y + Math.min(alto - 12, 46))
     f.celdas.forEach((l, i) => {
       const cx = M + hw + i * cw
-      x.fillStyle = act === 'p' && l.some(u.choca) ? '#ffe9ae' : l.length ? '#fff' : '#f5f5f5'
+      x.fillStyle = l.length ? '#fff' : '#f5f5f5'
       x.fillRect(cx, y, cw, alto)
       x.strokeRect(cx, y, cw, alto)
       l.forEach((o, j) => {
-        const t = act === 'pg' ? `${ACT[o.k]} ${rango([o.i, o.f])}` : nombre(o.s.e) + (o.f ? ` hasta ${o.f}` : '')
+        const t = `${ACT[o.k]} ${rango([o.i, o.f])}`
         bloque(x, t, o.k, o.sus, cx + 8, y + 8 + j * paso, cw - 16, paso - 6)
       })
     })
     y += alto
-  }
-  if (act !== 'pg') {
-    x.textAlign = 'center'
-    x.font = T(700, 52)
-    x.fillStyle = '#171717'
-    u.dias.forEach((f, i) => {
-      if (u.horas.every((h) => !u.celda(h, f).length)) x.fillText('LIBRE', M + hw + cw * (i + 0.5), (y0 + y) / 2 + 18)
-    })
-    x.textAlign = 'left'
   }
   return c
 }

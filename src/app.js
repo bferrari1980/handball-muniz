@@ -79,6 +79,7 @@ const U = {
   fil: null,
   sem: '',
   ua: 'p',
+  cats: new Set(),
   atrasada: false,
 }
 const filtro0 = () => ({ e: U.rol == 'adm' ? '' : U.eq, r: '', q: '', d: mas(HOY(), -30), h: HOY(), a: 'pg', s: 'act' })
@@ -484,12 +485,12 @@ function vCal() {
 function dEspecial() {
   const min = U.rol == 'adm' ? '' : mas(HOY(), -PLAZO)
   abrir(
-    `<form data-f="especial"><h2>Fecha especial</h2><p class="mut">${esc(nE(U.eq))}</p><label>Título<input id="x-tit" required maxlength="50" placeholder="Doble turno, jornada especial…"></label><div class="g2"><label>Fecha<input id="x-f" type="date" required value="${HOY()}" ${min ? `min="${min}"` : ''}></label></div>${TURNO('x', 'p', ['19:00', ''], true)}${TURNO('x', 'g', ['18:00', ''], false)}<p class="mut">La hora de fin es opcional.</p>${PIE('Agregar')}</form>`,
+    `<form data-f="especial"><h2>Fecha especial</h2><p class="mut">${esc(nE(U.eq))}</p><label>Título<input id="x-tit" required maxlength="50" placeholder="Doble turno, jornada especial…"></label><div class="g2"><label>Fecha<input id="x-f" type="date" required value="${HOY()}" ${min ? `min="${min}"` : ''}></label></div>${TURNO('x', 'p', ['19:00', '20:30'], true)}${TURNO('x', 'g', ['18:00', '19:00'], false)}${PIE('Agregar')}</form>`,
   )
 }
 // Una actividad con su horario. Las horas aparecen al tildarla.
 const TURNO = (id, c, [i, f], on) =>
-  `<div class="turno"><label class="ck"><input type="checkbox" id="${id}-${c}" ${on ? 'checked' : ''}>${ACT[c]}</label><span class="hs"><input type="time" id="${id}-${c}i" aria-label="${ACT[c]}, hora de inicio" value="${i}"> a <input type="time" id="${id}-${c}f" aria-label="${ACT[c]}, hora de fin (opcional)" value="${f}"></span></div>`
+  `<div class="turno"><label class="ck"><input type="checkbox" id="${id}-${c}" ${on ? 'checked' : ''}>${ACT[c]}</label><span class="hs"><input type="time" id="${id}-${c}i" aria-label="${ACT[c]}, hora de inicio" value="${i}"> a <input type="time" id="${id}-${c}f" aria-label="${ACT[c]}, hora de fin" value="${f}"></span></div>`
 // Lee esos campos. Devuelve null si no hay actividad y un texto si hay algo mal.
 function leerTurno(id) {
   const v = (c) => ({ on: $(`#${id}-${c}`).checked, i: $(`#${id}-${c}i`).value, f: $(`#${id}-${c}f`).value })
@@ -501,7 +502,8 @@ function leerTurno(id) {
     [g, 'g'],
   ]) {
     if (x.on && !x.i) return `falta la hora de inicio de ${ACT[c].toLowerCase()}`
-    if (x.on && x.f && x.f <= x.i) return `${ACT[c].toLowerCase()} tiene que terminar después de empezar`
+    if (x.on && !x.f) return `falta la hora de fin de ${ACT[c].toLowerCase()}`
+    if (x.on && x.f <= x.i) return `${ACT[c].toLowerCase()} tiene que terminar después de empezar`
   }
   const a = p.on ? p : g
   return { h: a.i, hf: a.f, hg: p.on && g.on ? g.i : '', hgf: p.on && g.on ? g.f : '', p: p.on, g: g.on }
@@ -521,12 +523,12 @@ function dHorarios() {
         .sort()
         .pop() || (hoy.slice(5) > '11-30' ? +hoy.slice(0, 4) + 1 : hoy.slice(0, 4)) + '-12-15'
   abrir(
-    `<form data-f="horarios"><h2>Días habituales</h2><p class="mut">${esc(nE(U.eq))}. ${todos.length ? 'Los cambios corren desde la fecha que elijas. Lo anterior no se toca.' : 'El calendario se arma solo entre estas dos fechas.'} La hora de fin es opcional: sirve para saber cuándo se libera la cancha.</p><div class="g2"><label>Desde<input id="h-desde" type="date" required value="${todos.length ? mas(hoy, 1) : hoy}"></label><label>Hasta<input id="h-hasta" type="date" required value="${fin}"></label></div>${[
+    `<form data-f="horarios"><h2>Días habituales</h2><p class="mut">${esc(nE(U.eq))}. ${todos.length ? 'Los cambios corren desde la fecha que elijas. Lo anterior no se toca.' : 'El calendario se arma solo entre estas dos fechas.'}</p><div class="g2"><label>Desde<input id="h-desde" type="date" required value="${todos.length ? mas(hoy, 1) : hoy}"></label><label>Hasta<input id="h-hasta" type="date" required value="${fin}"></label></div>${[
       1, 2, 3, 4, 5, 6, 0,
     ]
       .map((d) => {
         const x = h.findLast((y) => y.d == d)
-        return `<fieldset class="hdia"><legend>${cap(DIA[d])}</legend>${TURNO('h' + d, 'p', x?.p ? hora(x, 'p') : ['20:00', ''], x?.p)}${TURNO('h' + d, 'g', x?.g ? hora(x, 'g') : ['19:00', ''], x?.g)}</fieldset>`
+        return `<fieldset class="hdia"><legend>${cap(DIA[d])}</legend>${TURNO('h' + d, 'p', x?.p ? hora(x, 'p') : ['20:00', '21:30'], x?.p)}${TURNO('h' + d, 'g', x?.g ? hora(x, 'g') : ['19:00', '20:00'], x?.g)}</fieldset>`
       })
       .join('')}${PIE('Guardar días')}</form>`,
   )
@@ -538,7 +540,11 @@ const USO = [
   ['pg', 'Cancha y gimnasio'],
 ]
 const corto = (id) => `${eq(id).cat} ${RAMA[eq(id).rama].slice(0, 3)}.`
-// Cancha o gimnasio: por hora, para ver qué está libre. Los dos juntos: por categoría.
+// Categorías elegidas para la vista conjunta. Ninguna elegida = todas.
+const elegidas = () => S.todos.filter((e) => !U.cats.size || U.cats.has(e.id))
+const chipsCat = () =>
+  `<div class="cats" role="group" aria-label="Categorías"><button data-a="cat" data-v="" aria-pressed="${!U.cats.size}">Todas</button>${S.equipos.map((e) => `<button data-a="cat" data-v="${e.id}" aria-pressed="${U.cats.has(e.id)}">${esc(corto(e.id))}</button>`).join('')}</div>`
+// Cancha o gimnasio: grilla de media hora, para ver qué está libre. Los dos juntos: por categoría.
 function vUso() {
   U.sem = U.sem || L.lunesDe(HOY())
   const u = L.usoSemana(S.ses, U.sem, U.ua),
@@ -547,53 +553,57 @@ function vUso() {
       l
         .map(
           (o) =>
-            `<button class="us ${o.k}${o.sus ? ' x' : ''}" data-a="verses" data-v="${o.s.id}" aria-label="${ACT[o.k]}: ${esc(nE(o.s.e))}, ${rango([o.i, o.f])}${o.sus ? ', suspendido' : ''}">${cat ? `${ACT[o.k]}<small>${rango([o.i, o.f])}</small>` : `${esc(corto(o.s.e))}${o.f ? `<small>hasta ${o.f}</small>` : ''}`}</button>`,
+            `<button class="us ${o.k}${o.sus ? ' x' : ''}" data-a="verses" data-v="${o.s.id}" aria-label="${ACT[o.k]}: ${esc(nE(o.s.e))}, ${rango([o.i, o.f])}${o.sus ? ', suspendido' : ''}">${ACT[o.k]}<small>${rango([o.i, o.f])}</small></button>`,
         )
         .join(''),
-    jun = (l) => (U.ua == 'p' && l.some(u.choca) ? 'jun' : ''),
     lib = (f) => (!cat && u.libre(f) ? '<em class="lib">Libre</em>' : ''),
-    filas = cat
-      ? S.todos
-          .filter((e) => u.equipos.includes(e.id))
-          .map((e) => ({ t: corto(e.id), largo: nE(e.id), l: (f) => u.deEquipo(e.id, f) }))
-      : u.horas.map((h) => ({ t: h, l: (f) => u.celda(h, f) })),
+    filas = elegidas()
+      .filter((e) => u.equipos.includes(e.id))
+      .map((e) => ({ t: corto(e.id), largo: nE(e.id), l: (f) => u.deEquipo(e.id, f) })),
+    sinFin = [...new Set(u.items.filter((o) => !o.f).map((o) => o.s.e))],
     cabeza = (f) => `${DC[D(f).getDay()]} ${fC(f)}`
   return `<div class="row"><h2>${L.TITULO[U.ua]}</h2><span class="sp"></span><button class="pri" data-a="lamina" data-v="uso">Exportar</button></div>
   <div class="fecha"><button data-a="sem" data-v="-1" aria-label="Semana anterior">◀</button><h2>Del ${fC(u.dias[0])} al ${fC(u.dias[6])}</h2><button data-a="sem" data-v="1" aria-label="Semana siguiente">▶</button></div>
   <div class="row"><div class="seg" role="group" aria-label="Actividad">${USO.map(([v, t]) => `<button data-a="usoact" data-v="${v}" aria-pressed="${U.ua == v}">${t}</button>`).join('')}</div><button data-a="sem" data-v="0">Esta semana</button></div>
+  ${cat ? chipsCat() : ''}
   ${
-    filas.length
-      ? `<table class="uso ${cat ? 'cat' : ''}"><thead><tr><th>${cat ? 'Categoría' : 'Hora'}</th>${u.dias.map((f) => `<th class="${f == HOY() ? 'hoy' : ''}">${cabeza(f)}${lib(f)}</th>`).join('')}</tr></thead><tbody>${filas
-          .map(
-            (r) =>
-              `<tr><th>${esc(r.t)}</th>${u.dias.map((f) => `<td class="${jun(r.l(f))}">${ce(r.l(f))}</td>`).join('')}</tr>`,
-          )
-          .join('')}</tbody></table>
-  <div class="usom">${
-    cat
-      ? filas
-          .map(
-            (r) =>
-              `<section><h3 class="nob">${esc(r.largo)}</h3>${u.dias
-                .filter((f) => r.l(f).length)
-                .map((f) => `<div class="uh"><b>${DC[D(f).getDay()]} ${+f.slice(8)}</b><div>${ce(r.l(f))}</div></div>`)
-                .join('')}</section>`,
-          )
-          .join('')
-      : u.dias
-          .map(
-            (f) =>
-              `<section><h3 class="nob">${fD(f)}${lib(f)}</h3>${filas
-                .filter((r) => r.l(f).length)
-                .map((r) => `<div class="uh ${jun(r.l(f))}"><b>${r.t}</b><div>${ce(r.l(f))}</div></div>`)
-                .join('')}</section>`,
-          )
-          .join('')
-  }</div>`
-      : `<div class="nota">No hay entrenamientos esta semana${cat ? '' : `: ${U.ua == 'p' ? 'la cancha' : 'el gimnasio'} está libre todos los días`}.</div>`
+    !(cat ? filas : u.items).length
+      ? `<div class="nota">No hay entrenamientos ${cat && U.cats.size ? 'de esas categorías ' : ''}esta semana${cat ? '' : `: ${U.ua == 'p' ? 'la cancha' : 'el gimnasio'} está libre todos los días`}.</div>`
+      : cat
+        ? `<table class="uso cat"><thead><tr><th>Categoría</th>${u.dias.map((f) => `<th class="${f == HOY() ? 'hoy' : ''}">${cabeza(f)}</th>`).join('')}</tr></thead><tbody>${filas
+            .map((r) => `<tr><th>${esc(r.t)}</th>${u.dias.map((f) => `<td>${ce(r.l(f))}</td>`).join('')}</tr>`)
+            .join('')}</tbody></table>
+  <div class="usom">${filas
+    .map(
+      (r) =>
+        `<section><h3 class="nob">${esc(r.largo)}</h3>${u.dias
+          .filter((f) => r.l(f).length)
+          .map((f) => `<div class="uh"><b>${DC[D(f).getDay()]} ${+f.slice(8)}</b><div>${ce(r.l(f))}</div></div>`)
+          .join('')}</section>`,
+    )
+    .join('')}</div>`
+        : vGrilla(u, cabeza, lib)
   }
-  <div class="ley">${U.ua.includes('p') ? `<span>${FICHA('p')} Pelota</span>` : ''}${U.ua.includes('g') ? `<span>${FICHA('g')} Gimnasio</span>` : ''}${U.ua == 'p' ? '<span><i style="background:var(--warn);border:1px solid currentColor"></i>Equipos que se superponen en la cancha</span>' : ''}<span><s>Equipo</s> Suspendido</span></div>
+  ${sinFin.length && !cat ? `<div class="nota w">Falta la hora de fin en ${sinFin.map((e) => esc(corto(e))).join(', ')}: se ve solo la primera media hora. Cargala en Calendario > Editar días habituales.</div>` : ''}
+  <div class="ley">${U.ua.includes('p') ? `<span>${FICHA('p')} Pelota</span>` : ''}${U.ua.includes('g') ? `<span>${FICHA('g')} Gimnasio</span>` : ''}${U.ua == 'p' ? '<span><i style="background:light-dark(#ffd35c,#a87b00)"></i>Equipos que se superponen en la cancha</span>' : ''}<span><s>Equipo</s> Suspendido</span></div>
   <p class="mut">Tocá un entrenamiento para ver su lista.</p>`
+}
+
+function vGrilla(u, cabeza, lib) {
+  const g = L.grilla(u.items, u.dias)
+  const pc = (n) => +(n * 100).toFixed(3) + '%'
+  return `<div class="scroll"><div class="gr" style="--n:${g.horas.length}"><b class="gh"></b>${u.dias.map((f) => `<b class="gh${f == HOY() ? ' hoy' : ''}">${cabeza(f)}${lib(f)}</b>`).join('')}<div class="ghs">${g.horas.map((h) => `<span>${h}</span>`).join('')}</div>${u.dias
+    .map(
+      (f) =>
+        `<div class="gd${u.libre(f) ? ' v' : ''}">${g
+          .bloques(f)
+          .map(({ o, x, y, ancho, alto }) => {
+            const t = `${nE(o.s.e)}, ${fD(f)}, ${rango([o.i, o.f])}${o.sus ? ', suspendido' : ''}`
+            return `<button class="us ${o.k}${o.sus ? ' x' : ''}${U.ua == 'p' && u.choca(o) ? ' jun' : ''}${ancho < 0.5 ? ' fino' : ''}" style="left:${pc(x)};width:${pc(ancho)};top:calc(var(--fh)*${y});height:calc(var(--fh)*${alto})" data-a="verses" data-v="${o.s.id}" aria-label="${esc(t)}" title="${esc(t)}"><span>${esc(corto(o.s.e))}</span></button>`
+          })
+          .join('')}</div>`,
+    )
+    .join('')}</div></div>`
 }
 
 /* ---------- exportar calendario ---------- */
@@ -628,6 +638,7 @@ function dLamina(que) {
       )}</select></label>${que == 'uso' ? `<label>Período<select id="la-alc"><option value="sem">Semana del ${fC(U.sem)}</option><option value="mes">Mes completo</option></select></label>` : ''}<label id="la-mesl" ${que == 'uso' ? 'hidden' : ''}>Mes<select id="la-mes">${meses()
       .map((m) => `<option value="${m}" ${m == X.mes ? 'selected' : ''}>${cual(m)}</option>`)
       .join('')}</select></label></div>
+    ${que == 'uso' ? `<div id="la-cats" ${X.act == 'pg' ? '' : 'hidden'}><b>Categorías</b>${chipsCat()}</div>` : ''}
     <div id="la-ver" class="ver"><p class="mut">Preparando…</p></div>
     <div class="row"><button class="pri" data-a="bajarlam" data-v="pdf">PDF</button><button data-a="bajarlam" data-v="png">PNG</button><button data-a="bajarlam" data-v="jpg">JPG</button>${puedeCompartir() ? '<button data-a="compartir">Compartir</button>' : ''}<button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
     1,
@@ -656,7 +667,14 @@ async function armarLamina() {
           ? [await L.laminaMes({ escudo: ESC, titulo: nE(U.eq), mes: X.mes, sesiones: sesEq(U.eq), act: X.act, pie })]
           : await Promise.all(
               (X.alc == 'sem' ? [U.sem] : L.semanasDelMes(X.mes)).map((lunes) =>
-                L.laminaSemana({ escudo: ESC, sesiones: S.ses, lunes, act: X.act, equipos: S.todos, pie }),
+                L.laminaSemana({
+                  escudo: ESC,
+                  sesiones: S.ses,
+                  lunes,
+                  act: X.act,
+                  equipos: X.act == 'pg' ? elegidas() : S.todos,
+                  pie,
+                }),
               ),
             )
     const foto = await L.aArchivo(L.apilar(l), 'jpg')
@@ -1600,6 +1618,18 @@ const A_ = {
     U.ua = v
     cuerpo()
   },
+  cat(v) {
+    if (!v) U.cats.clear()
+    else if (!U.cats.delete(v)) U.cats.add(v)
+    // Elegir todas una por una es lo mismo que "Todas".
+    if (U.cats.size == S.equipos.length) U.cats.clear()
+    const y = scrollY
+    cuerpo()
+    scrollTo(0, y)
+    if (!$('#la-cats')) return
+    $('#la-cats .cats').outerHTML = chipsCat()
+    armarLamina()
+  },
   verses(v) {
     U.eq = S.ses.find((s) => s.id == v).e
     U.mes = v.split('|')[1].slice(0, 7)
@@ -2077,6 +2107,7 @@ document.addEventListener('change', (e) => {
   }
   if (t.id == 'la-act') {
     X.act = t.value
+    if ($('#la-cats')) $('#la-cats').hidden = X.act != 'pg'
     armarLamina()
   }
   if (t.id == 'la-mes') {

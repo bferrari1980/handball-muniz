@@ -1647,3 +1647,117 @@ textarea {
     width: 0;
   }
 }
+
+/* grilla de media hora */
+.gr {
+  --fh: 34px;
+  display: grid;
+  grid-template-columns: 58px repeat(7, minmax(104px, 1fr));
+  border: 1px solid var(--line);
+  width: max-content;
+  min-width: 100%;
+}
+.gh {
+  padding: 6px;
+  text-align: center;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+.gh:first-child,
+.ghs {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg);
+  border-left: 0;
+}
+.gh.hoy {
+  background: var(--ink);
+  color: var(--bg);
+}
+.gh .lib {
+  display: table;
+  margin: 3px auto 0;
+}
+.ghs span {
+  display: block;
+  height: var(--fh);
+  padding: 4px 8px;
+  font:
+    700 18px/1.2 'Barlow Condensed',
+    sans-serif;
+  border-top: 1px solid var(--line);
+}
+.ghs span:first-child {
+  border-top-color: transparent;
+}
+.gd {
+  position: relative;
+  height: calc(var(--fh) * var(--n));
+  border-left: 1px solid var(--line);
+  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px var(--fh));
+}
+.gd.v {
+  background-color: var(--soft);
+}
+.gd .us {
+  position: absolute;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border-radius: 7px;
+  font:
+    600 17px/1.1 'Barlow Condensed',
+    sans-serif;
+}
+.gd .us span {
+  position: absolute;
+  inset: 2px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #c4161c;
+}
+.gd .us.g span {
+  background: light-dark(#171717, #f1f1f1);
+}
+.gd .us.x span {
+  background: light-dark(#e4e4e4, #3c3c3c);
+  color: var(--mut);
+  text-decoration: line-through;
+}
+.gd .us.jun {
+  background: light-dark(#ffd35c, #a87b00);
+  border-radius: 0;
+}
+.gd .us.jun span {
+  inset: 4px;
+}
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cats button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 20px;
+}
+.cats button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+#la-cats[hidden] {
+  display: none;
+}
+#la-cats .cats {
+  margin-top: 6px;
+}
+
+.gd .us.fino span {
+  padding: 4px 2px;
+  font-size: 13px;
+}

@@ -77,7 +77,7 @@ export const PUESTOS = ['Arquero/a', 'Extremo', 'Lateral', 'Central', 'Pivote']
 // Pelota y gimnasio pueden tener horarios distintos el mismo día.
 //   h, hf: inicio y fin de la actividad principal (pelota, o gimnasio si es la única)
 //   hg, hgf: inicio y fin del gimnasio cuando también hay pelota
-// El fin es opcional. Sirve igual para un entrenamiento y para un día habitual.
+// Los cargados antes de pedir el fin pueden no tenerlo. Sirve igual para un entrenamiento y para un día habitual.
 export const hora = (s, c) => (c === 'g' && s.p && s.hg ? [s.hg, s.hgf || ''] : [s.h, s.hf || ''])
 export const rango = ([i, f]) => (f ? `${i} a ${f}` : i)
 export const horario = (s) => {
