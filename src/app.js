@@ -79,7 +79,7 @@ const U = {
   fil: null,
   sem: '',
   ua: 'p',
-  cats: new Set(),
+  cats: null,
   atrasada: false,
 }
 const filtro0 = () => ({ e: U.rol == 'adm' ? '' : U.eq, r: '', q: '', d: mas(HOY(), -30), h: HOY(), a: 'pg', s: 'act' })
@@ -540,10 +540,62 @@ const USO = [
   ['pg', 'Cancha y gimnasio'],
 ]
 const corto = (id) => `${eq(id).cat} ${RAMA[eq(id).rama].slice(0, 3)}.`
-// Categorías elegidas para la vista conjunta. Ninguna elegida = todas.
-const elegidas = () => S.todos.filter((e) => !U.cats.size || U.cats.has(e.id))
-const chipsCat = () =>
-  `<div class="cats" role="group" aria-label="Categorías"><button data-a="cat" data-v="" aria-pressed="${!U.cats.size}">Todas</button>${S.equipos.map((e) => `<button data-a="cat" data-v="${e.id}" aria-pressed="${U.cats.has(e.id)}">${esc(corto(e.id))}</button>`).join('')}</div>`
+// Categorías elegidas para la vista conjunta. null = todas.
+const elegidas = () => S.todos.filter((e) => !U.cats || U.cats.has(e.id))
+const resumenCat = () => {
+  const l = S.equipos.filter((e) => U.cats?.has(e.id))
+  return !U.cats
+    ? 'Todas'
+    : !l.length
+      ? 'Ninguna'
+      : l.length < 3
+        ? l.map((e) => corto(e.id)).join(', ')
+        : l.length + ' elegidas'
+}
+// Desplegable con casillas. Se usa en la pantalla y en la ventana de exportar.
+const listaCat = (id) =>
+  `<details class="desp" id="${id}"><summary><span>Categorías: <b>${esc(resumenCat())}</b></span></summary><div><label class="ck"><input type="checkbox" data-cat="" ${U.cats ? '' : 'checked'}><b>Todas</b></label>${S.equipos.map((e) => `<label class="ck"><input type="checkbox" data-cat="${e.id}" ${!U.cats || U.cats.has(e.id) ? 'checked' : ''}>${esc(nE(e.id))}</label>`).join('')}</div></details>`
+function tildarCat(t) {
+  const v = t.dataset.cat,
+    caja = t.closest('.desp').id,
+    todas = S.equipos.map((e) => e.id)
+  if (!v) U.cats = t.checked ? null : new Set()
+  else {
+    U.cats ??= new Set(todas)
+    if (t.checked) U.cats.add(v)
+    else U.cats.delete(v)
+    if (todas.every((x) => U.cats.has(x))) U.cats = null
+  }
+  const y = scrollY,
+    alto = $('div', t.closest('.desp')).scrollTop
+  cuerpo()
+  scrollTo(0, y)
+  if (caja == 'la-cats') {
+    $('#la-cats').outerHTML = listaCat('la-cats')
+    armarLamina()
+  }
+  // Sigue abierto para tildar la siguiente.
+  const d = $('#' + caja)
+  d.open = true
+  $('div', d).scrollTop = alto
+  $(`[data-cat="${v}"]`, d).focus({ preventScroll: true })
+}
+// Se cierra al tocar afuera o con Escape.
+document.addEventListener('pointerdown', (e) =>
+  $$('.desp[open]').forEach((d) => d.contains(e.target) || (d.open = false)),
+)
+document.addEventListener(
+  'keydown',
+  (e) => {
+    const d = e.key == 'Escape' && $$('.desp[open]').pop()
+    if (!d) return
+    e.preventDefault()
+    e.stopPropagation()
+    d.open = false
+    $('summary', d).focus()
+  },
+  true,
+)
 // Cancha o gimnasio: grilla de media hora, para ver qué está libre. Los dos juntos: por categoría.
 function vUso() {
   U.sem = U.sem || L.lunesDe(HOY())
@@ -565,10 +617,12 @@ function vUso() {
   return `<div class="row"><h2>${L.TITULO[U.ua]}</h2><span class="sp"></span><button class="pri" data-a="lamina" data-v="uso">Exportar</button></div>
   <div class="fecha"><button data-a="sem" data-v="-1" aria-label="Semana anterior">◀</button><h2>Del ${fC(u.dias[0])} al ${fC(u.dias[6])}</h2><button data-a="sem" data-v="1" aria-label="Semana siguiente">▶</button></div>
   <div class="row"><div class="seg" role="group" aria-label="Actividad">${USO.map(([v, t]) => `<button data-a="usoact" data-v="${v}" aria-pressed="${U.ua == v}">${t}</button>`).join('')}</div><button data-a="sem" data-v="0">Esta semana</button></div>
-  ${cat ? chipsCat() : ''}
+  ${cat ? listaCat('v-cats') : ''}
   ${
     !(cat ? filas : u.items).length
-      ? `<div class="nota">No hay entrenamientos ${cat && U.cats.size ? 'de esas categorías ' : ''}esta semana${cat ? '' : `: ${U.ua == 'p' ? 'la cancha' : 'el gimnasio'} está libre todos los días`}.</div>`
+      ? cat && U.cats?.size == 0
+        ? '<div class="nota">Elegí al menos una categoría.</div>'
+        : `<div class="nota">No hay entrenamientos ${cat && U.cats ? 'de esas categorías ' : ''}esta semana${cat ? '' : `: ${U.ua == 'p' ? 'la cancha' : 'el gimnasio'} está libre todos los días`}.</div>`
       : cat
         ? `<table class="uso cat"><thead><tr><th>Categoría</th>${u.dias.map((f) => `<th class="${f == HOY() ? 'hoy' : ''}">${cabeza(f)}</th>`).join('')}</tr></thead><tbody>${filas
             .map((r) => `<tr><th>${esc(r.t)}</th>${u.dias.map((f) => `<td>${ce(r.l(f))}</td>`).join('')}</tr>`)
@@ -638,7 +692,7 @@ function dLamina(que) {
       )}</select></label>${que == 'uso' ? `<label>Período<select id="la-alc"><option value="sem">Semana del ${fC(U.sem)}</option><option value="mes">Mes completo</option></select></label>` : ''}<label id="la-mesl" ${que == 'uso' ? 'hidden' : ''}>Mes<select id="la-mes">${meses()
       .map((m) => `<option value="${m}" ${m == X.mes ? 'selected' : ''}>${cual(m)}</option>`)
       .join('')}</select></label></div>
-    ${que == 'uso' ? `<div id="la-cats" ${X.act == 'pg' ? '' : 'hidden'}><b>Categorías</b>${chipsCat()}</div>` : ''}
+    ${que == 'uso' ? `<div id="la-catsc" ${X.act == 'pg' ? '' : 'hidden'}>${listaCat('la-cats')}</div>` : ''}
     <div id="la-ver" class="ver"><p class="mut">Preparando…</p></div>
     <div class="row"><button class="pri" data-a="bajarlam" data-v="pdf">PDF</button><button data-a="bajarlam" data-v="png">PNG</button><button data-a="bajarlam" data-v="jpg">JPG</button>${puedeCompartir() ? '<button data-a="compartir">Compartir</button>' : ''}<button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
     1,
@@ -658,6 +712,10 @@ async function armarLamina() {
   X.lista = []
   X.foto = null
   $$('[data-a=bajarlam],[data-a=compartir]').forEach((b) => (b.disabled = true))
+  if (X.act == 'pg' && X.que == 'uso' && U.cats?.size == 0) {
+    $('#la-ver').innerHTML = '<p class="mut">Elegí al menos una categoría.</p>'
+    return
+  }
   try {
     const desde = X.alc == 'sem' ? U.sem : L.lunesDe(X.mes + '-01')
     if (desde < S.desde && hayAntes()) await M.ampliar(desde)
@@ -1618,18 +1676,6 @@ const A_ = {
     U.ua = v
     cuerpo()
   },
-  cat(v) {
-    if (!v) U.cats.clear()
-    else if (!U.cats.delete(v)) U.cats.add(v)
-    // Elegir todas una por una es lo mismo que "Todas".
-    if (U.cats.size == S.equipos.length) U.cats.clear()
-    const y = scrollY
-    cuerpo()
-    scrollTo(0, y)
-    if (!$('#la-cats')) return
-    $('#la-cats .cats').outerHTML = chipsCat()
-    armarLamina()
-  },
   verses(v) {
     U.eq = S.ses.find((s) => s.id == v).e
     U.mes = v.split('|')[1].slice(0, 7)
@@ -2105,9 +2151,10 @@ document.addEventListener('change', (e) => {
       },
     )
   }
+  if (t.dataset.cat != null) return tildarCat(t)
   if (t.id == 'la-act') {
     X.act = t.value
-    if ($('#la-cats')) $('#la-cats').hidden = X.act != 'pg'
+    if ($('#la-catsc')) $('#la-catsc').hidden = X.act != 'pg'
     armarLamina()
   }
   if (t.id == 'la-mes') {

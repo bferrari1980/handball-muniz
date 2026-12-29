@@ -321,6 +321,12 @@ export async function laminaSemana({ escudo, sesiones, lunes, act, equipos, pie 
       const celdas = u.dias.map((f) => u.deEquipo(e.id, f))
       return { t: nombre(e.id), celdas, n: Math.max(1, ...celdas.map((l) => l.length)) }
     })
+  if (!filas.length) {
+    x.font = T(600, 44)
+    x.fillStyle = GRIS
+    x.fillText('No hay entrenamientos de esas categorías esta semana.', M, y0 + 90)
+    return c
+  }
   const total = filas.reduce((t, f) => t + f.n, 0)
   const paso = Math.min(58, (H - 84 - y0 - filas.length * 16) / total)
   let y = y0
