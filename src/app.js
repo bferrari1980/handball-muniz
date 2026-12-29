@@ -1127,157 +1127,116 @@ function linea(R, A) {
 }
 
 /* ---------- reportes ---------- */
-let RP = 'asis'
+// Un solo reporte: lo que sale lo deciden los filtros del tablero.
 function reporte() {
   const F = U.fil,
     R = calc(F),
     A = [...F.a],
     alc =
-      [...R.es].length == 1
+      R.es.size == 1
         ? nE([...R.es][0])
         : U.rol == 'adm'
           ? F.r
             ? 'Rama ' + RAMA[F.r].toLowerCase()
             : 'Todo el club'
           : 'Mis equipos',
-    sub = `${alc}. Del ${fL(F.d)} al ${fL(F.h)}. Emitido el ${fL(HOY())}.${PRUEBA ? ' Base de prueba.' : ''}`
-  const js = R.js.slice().sort((a, b) => nJ(a).localeCompare(nJ(b))),
-    E = (j) => j.eqs.filter((x) => R.es.has(x.e))
-  if (RP == 'cot')
+    sub = [
+      alc,
+      `Del ${fL(F.d)} al ${fL(F.h)}`,
+      A.length == 1 ? 'Solo ' + ACT[A[0]].toLowerCase() : 'Pelota y gimnasio',
+      { act: 'Jugadores activos', baja: 'Jugadores dados de baja', todos: 'Activos y dados de baja' }[F.s],
+      ...(F.q.trim() ? [`Búsqueda: ${F.q.trim()}`] : []),
+    ].join('. '),
+    pie = `Emitido el ${fL(HOY())}.${PRUEBA ? ' Base de prueba.' : ''}`,
+    bajas = F.s != 'act'
+  const js = R.js.slice().sort((a, b) => nJ(a).localeCompare(nJ(b)))
+  const datos = (j) => {
+    const x = j.eqs.filter((y) => R.es.has(y.e))
+    const baja = x.every((y) => y.baja)
+      ? x
+          .map((y) => y.baja)
+          .sort()
+          .pop()
+      : ''
     return {
-      R,
-      A,
-      sub,
-      tit: 'Cotejo con cuotas y seguros',
-      arch: 'cotejo-cuotas-seguros',
-      cols: [
-        'DNI',
-        'Apellido',
-        'Nombre',
-        'Nacimiento',
-        'Edad',
-        'Equipos',
-        'Alta',
-        'Baja',
-        'Primera asistencia',
-        'Última asistencia',
-        ...A.map((c) => 'Presentes ' + ACT[c].toLowerCase()),
-        '% asistencia',
-      ],
-      filas: js.map((j) => {
-        const q = R.jug.get(j.id),
-          x = E(j)
-        return [
-          j.dni,
-          j.a,
-          j.n,
-          fL(j.nac),
-          edad(j.nac) ?? '',
-          x.map((y) => nE(y.e)).join(' / '),
-          fL(x.map((y) => y.alta).sort()[0]),
-          x.every((y) => y.baja)
-            ? fL(
-                x
-                  .map((y) => y.baja)
-                  .sort()
-                  .pop(),
-              )
-            : '',
-          fL(q.pri),
-          fL(q.ult),
-          ...A.map((c) => q[c][0]),
-          pct(q.p[0] + q.g[0], q.p[1] + q.g[1]) ?? '',
-        ]
-      }),
+      q: R.jug.get(j.id),
+      quien: [j.dni, j.a, j.n, fL(j.nac), edad(j.nac) ?? '', x.map((y) => nE(y.e)).join(' / ')],
+      fechas: [fL(x.map((y) => y.alta).sort()[0]), ...(bajas ? [fL(baja)] : [])],
     }
-  if (RP == 'pla' && R.es.size == 1)
-    return {
-      R,
-      A,
-      sub: sub + ' P: presente. A: ausente. J: falta justificada. S: suspendido. ?: sin cargar.',
-      tit: 'Planilla por fecha',
-      arch: 'planilla-por-fecha',
-      cols: [
-        'Apellido',
-        'Nombre',
-        'DNI',
-        ...R.ses.flatMap((s) =>
-          acts(s)
-            .filter((c) => A.includes(c))
-            .map((c) => fC(s.f) + ' ' + c.toUpperCase()),
-        ),
-      ],
-      filas: js.map((j) => [
-        j.a,
-        j.n,
-        j.dni,
-        ...R.ses.flatMap((s) =>
-          acts(s)
-            .filter((c) => A.includes(c))
-            .map((c) =>
-              s[c].e == 'sus'
-                ? 'S'
-                : s[c].e == 'sin'
-                  ? '?'
-                  : s[c].l[j.id] == null
-                    ? ''
-                    : s[c].l[j.id]
-                      ? 'P'
-                      : exento(j, s.f, 0)
-                        ? 'J'
-                        : 'A',
-            ),
-        ),
-      ]),
-    }
+  }
+  const quien = ['DNI', 'Apellido', 'Nombre', 'Nacimiento', 'Edad', 'Equipos'],
+    fechas = ['Alta', ...(bajas ? ['Baja'] : [])],
+    asis = ['Primera asistencia', 'Última asistencia'],
+    d = js.map(datos)
   return {
     R,
     A,
-    sub,
-    tit: 'Asistencia por jugador',
-    arch: 'asistencia-por-jugador',
+    js,
+    sub: `${sub}. ${pie}`,
+    filtros: sub,
+    tit: 'Reporte de asistencia',
+    arch: 'asistencia-' + norm(alc).replace(/[^a-z0-9]+/g, '-'),
+    // Excel, CSV y copiar: cada número en su columna, para ordenar y calcular.
     cols: [
-      'Apellido',
-      'Nombre',
-      'DNI',
-      'Edad',
-      'Equipos',
-      ...A.flatMap((c) => [
-        'Presentes ' + ACT[c].toLowerCase(),
-        'Listas ' + ACT[c].toLowerCase(),
-        '% ' + ACT[c].toLowerCase(),
-      ]),
-      'Última asistencia',
+      ...quien,
+      ...fechas,
+      ...A.flatMap((c) => [`${ACT[c]}: presentes`, `${ACT[c]}: listas`, `${ACT[c]}: %`]),
+      ...asis,
     ],
-    filas: js.map((j) => {
-      const q = R.jug.get(j.id)
-      return [
-        j.a,
-        j.n,
-        j.dni,
-        edad(j.nac) ?? '',
-        E(j)
-          .map((y) => nE(y.e))
-          .join(' / '),
-        ...A.flatMap((c) => [q[c][0], q[c][1], pct(...q[c]) ?? '']),
-        fL(q.ult),
-      ]
-    }),
+    filas: d.map(({ q, quien, fechas }) => [
+      ...quien,
+      ...fechas,
+      ...A.flatMap((c) => [q[c][0], q[c][1], pct(...q[c]) ?? '']),
+      fL(q.pri),
+      fL(q.ult),
+    ]),
+    // Vista previa y PDF: lo mismo, más angosto.
+    colsV: [...quien, ...fechas, ...A.map((c) => ACT[c]), ...asis],
+    filasV: d.map(({ q, quien, fechas }) => [
+      ...quien,
+      ...fechas,
+      ...A.map((c) => (q[c][1] ? `${pt(pct(...q[c]))} (${q[c][0]} de ${q[c][1]})` : '–')),
+      fL(q.pri),
+      fL(q.ult),
+    ]),
+  }
+}
+// Con un solo equipo filtrado, el Excel suma una hoja con el detalle de cada fecha.
+function porFecha({ R, A, js }) {
+  const cs = R.ses.flatMap((s) =>
+    acts(s)
+      .filter((c) => A.includes(c))
+      .map((c) => ({ s, c })),
+  )
+  const v = (j, { s, c }) =>
+    s[c].e == 'sus'
+      ? 'S'
+      : s[c].e == 'sin'
+        ? '?'
+        : s[c].l[j.id] == null
+          ? ''
+          : s[c].l[j.id]
+            ? 'P'
+            : exento(j, s.f, 0)
+              ? 'J'
+              : 'A'
+  return {
+    cols: ['Apellido', 'Nombre', ...cs.map(({ s, c }) => `${fC(s.f)} ${ACT[c].toLowerCase()}`)],
+    filas: js.map((j) => [j.a, j.n, ...cs.map((x) => v(j, x))]),
   }
 }
 function dExp() {
-  const una = calc(U.fil).es.size == 1
-  if (RP == 'pla' && !una) RP = 'asis'
-  const r = reporte()
+  const r = reporte(),
+    una = r.R.es.size == 1
   abrir(
-    `<div class="c" id="exp"><h2>Exportar reporte</h2><label>Reporte<select id="rp"><option value="asis" ${RP == 'asis' ? 'selected' : ''}>Asistencia por jugador</option><option value="cot" ${RP == 'cot' ? 'selected' : ''}>Cotejo con cuotas y seguros</option><option value="pla" ${RP == 'pla' ? 'selected' : ''} ${una ? '' : 'disabled'}>Planilla por fecha${una ? '' : ' (elegí un equipo)'}</option></select></label><p class="mut">${esc(r.sub)} Usa los filtros del tablero: ${r.filas.length} filas.</p>
-  <div class="scroll"><table><thead><tr>${r.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.filas
-    .slice(0, 6)
-    .map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`)
-    .join(
-      '',
-    )}</tbody></table></div>${r.filas.length > 6 ? `<p class="mut">Vista previa de las primeras 6 filas.</p>` : ''}
-  <div class="row"><button class="pri" data-a="bajar" data-v="xlsx">Excel</button><button data-a="bajar" data-v="csv">CSV</button><button data-a="bajar" data-v="pdf">PDF</button><button data-a="copiar">Copiar tabla</button><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
+    `<div class="c" id="exp"><h2>Exportar reporte</h2><p><b>${r.js.length} ${r.js.length == 1 ? 'jugador' : 'jugadores'}.</b> ${esc(r.filtros)}.</p><p class="mut">Sale lo que muestran los filtros del tablero. Para cambiarlo, cerrá y ajustalos.${una ? ' El Excel trae además una hoja con el detalle por fecha.' : ''}</p>
+  <div class="scroll"><table><thead><tr>${r.colsV.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${
+    r.filasV
+      .slice(0, 6)
+      .map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`)
+      .join('') || `<tr><td colspan="${r.colsV.length}">No hay jugadores con esos filtros.</td></tr>`
+  }</tbody></table></div>${r.filas.length > 6 ? `<p class="mut">Vista previa de las primeras 6 filas.</p>` : ''}
+  <div class="row"><button class="pri" data-a="bajar" data-v="xlsx">Excel</button><button data-a="bajar" data-v="pdf">PDF</button><button data-a="bajar" data-v="csv">CSV</button><button data-a="copiar">Copiar tabla</button><button class="lnk" data-a="cerrar">Cerrar</button></div></div>`,
     1,
   )
 }
@@ -1298,15 +1257,28 @@ async function bajar(t) {
     )
   if (t == 'xlsx') {
     const XLSX = await import('xlsx')
-    const w = XLSX.utils.book_new(),
-      h = XLSX.utils.aoa_to_sheet([['Handball Muñiz: ' + r.tit.toLowerCase()], [r.sub], [], r.cols, ...r.filas])
-    h['!cols'] = r.cols.map((c, i) => ({
-      wch: Math.min(44, Math.max(i ? c.length : 12, ...r.filas.map((f) => String(f[i]).length)) + 2),
-    }))
-    h['!autofilter'] = {
-      ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + r.filas.length, c: r.cols.length - 1 } }),
+    const w = XLSX.utils.book_new()
+    const hoja = (nombre, tit, sub, cols, filas) => {
+      const h = XLSX.utils.aoa_to_sheet([['Handball Muñiz: ' + tit], [sub], [], cols, ...filas])
+      h['!cols'] = cols.map((c, i) => ({
+        wch: Math.min(44, Math.max(i ? c.length : 12, ...filas.map((f) => String(f[i]).length)) + 2),
+      }))
+      h['!autofilter'] = {
+        ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + filas.length, c: cols.length - 1 } }),
+      }
+      XLSX.utils.book_append_sheet(w, h, nombre)
     }
-    XLSX.utils.book_append_sheet(w, h, 'Reporte')
+    hoja('Asistencia', r.tit.toLowerCase(), r.sub, r.cols, r.filas)
+    if (r.R.es.size == 1 && r.R.ses.length) {
+      const f = porFecha(r)
+      hoja(
+        'Por fecha',
+        'detalle por fecha',
+        r.sub + ' P: presente. A: ausente. J: falta justificada. S: suspendido. ?: sin cargar.',
+        f.cols,
+        f.filas,
+      )
+    }
     data = new Blob([XLSX.write(w, { type: 'array', bookType: 'xlsx' })], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
@@ -1340,12 +1312,10 @@ async function bajar(t) {
     }
     autoTable(d, {
       startY: y + 3,
-      head: [r.cols],
-      body: r.filas,
-      styles: { fontSize: r.cols.length > 14 ? 5 : 8, cellPadding: 1.4 },
+      head: [r.colsV],
+      body: r.filasV,
+      styles: { fontSize: 8, cellPadding: 1.4 },
       headStyles: { fillColor: [196, 22, 28] },
-      horizontalPageBreak: r.cols.length > 30,
-      horizontalPageBreakRepeat: 0,
     })
     data = d.output('blob')
   }
@@ -2038,10 +2008,6 @@ document.addEventListener('change', (e) => {
   if (t.id == 'jf') {
     U.fj = t.value
     listaJug()
-  }
-  if (t.id == 'rp') {
-    RP = t.value
-    dExp()
   }
   if (t.id == 'fo' && t.files[0]) {
     recorte = null

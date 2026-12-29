@@ -51,7 +51,7 @@ El link solo dice si los datos coinciden: no muestra datos de nadie. A quien le 
 
 ## Lesiones
 
-Se cargan desde la ficha del jugador. Entre esas fechas las faltas no bajan el porcentaje, y el gimnasio suma si va. Son **datos de salud**: solo los ven los admin y los entrenadores de ese jugador, y no salen en los reportes. En la planilla exportada figuran como "J" (falta justificada), sin detalle.
+Se cargan desde la ficha del jugador. Entre esas fechas las faltas no bajan el porcentaje, y el gimnasio suma si va. Son **datos de salud**: solo los ven los admin y los entrenadores de ese jugador, y no salen en los reportes. En la hoja "Por fecha" del Excel, que sale cuando se filtra un solo equipo, figuran como "J" (falta justificada), sin detalle.
 
 La Ley 25.326 protege especialmente estos datos: el club tiene que pedir el consentimiento por escrito, de los padres si es menor.
 
