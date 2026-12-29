@@ -1,7 +1,8 @@
-// Configuración pública de la app web de Firebase (Configuración del proyecto > Tus apps).
-// No es secreta: lo que protege los datos son las reglas de firestore.rules.
-// Para pasar a otra cuenta de Firebase alcanza con cambiar estos valores.
-export const firebaseConfig = {
+// A qué base de Firebase se conecta la app. Estos valores son públicos por diseño
+// (Configuración del proyecto > Tus apps): lo que protege los datos son las reglas.
+
+// Base de prueba, con datos inventados. La usan los links que dicen "ensayo" y la compu de desarrollo.
+const ENSAYO = {
   apiKey: 'AIzaSyCchTnz24CQkuF86QsKwhrs7wrpimiWSYQ',
   authDomain: 'hm-ensayo-2812.firebaseapp.com',
   projectId: 'hm-ensayo-2812',
@@ -10,6 +11,12 @@ export const firebaseConfig = {
   appId: '1:253779490539:web:f699169d39e89ee432f0ae',
 }
 
-// true: muestra el aviso de base de prueba y permite cargar datos de ejemplo.
-// En la base definitiva del club tiene que ser false.
-export const PRUEBA = true
+// Base del club, con datos reales. Pegar acá su firebaseConfig: { apiKey: '…', … }
+const CLUB = null
+
+// PRUEBA muestra el aviso de base de prueba y permite cargar datos de ejemplo.
+export const elegir = (host, club) => {
+  const prueba = !club || /ensayo|^localhost$|^127\.0\.0\.1$/.test(host)
+  return { firebaseConfig: prueba ? ENSAYO : club, PRUEBA: prueba }
+}
+export const { firebaseConfig, PRUEBA } = elegir(location.hostname, CLUB)

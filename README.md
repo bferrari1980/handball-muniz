@@ -10,7 +10,7 @@ App web para tomar asistencia a entrenamientos (pelota y gimnasio), con usuarios
 
 | Archivo | Qué tiene |
 |---|---|
-| `src/config.js` | A qué proyecto de Firebase se conecta |
+| `src/config.js` | A qué proyecto de Firebase se conecta cada link: el del club o el de prueba |
 | `firestore.rules` | Permisos: quién puede leer y escribir cada cosa |
 | `src/datos.js` | Conexión con Firebase |
 | `src/modelo.js` | Estructura de la base y operaciones |
@@ -26,12 +26,14 @@ App web para tomar asistencia a entrenamientos (pelota y gimnasio), con usuarios
 2. **Authentication > Comenzar > Correo electrónico/contraseña:** habilitar.
 3. **Firestore > Crear base de datos:** edición Standard, ubicación `southamerica-east1 (São Paulo)`, modo producción. La ubicación no se puede cambiar después.
 4. **Firestore > Reglas:** pegar todo `firestore.rules` y publicar.
-5. **Configuración del proyecto > Tus apps > Web:** registrar la app y copiar los valores de `firebaseConfig` a `src/config.js`.
-6. En `src/config.js`, poner `PRUEBA = false`.
+5. **Configuración del proyecto > Tus apps > Web:** registrar la app y pegar los valores de `firebaseConfig` en `CLUB`, dentro de `src/config.js`.
+6. No hace falta apagar el modo prueba: solo queda prendido en los links que dicen "ensayo".
 7. Subir el cambio a `main` y esperar a que Vercel lo publique.
 8. Abrir la app **enseguida** y crear el primer admin. Esa pantalla aparece una sola vez, y la completa quien entre primero.
 
 No hay claves secretas: los valores de `src/config.js` son públicos por diseño. Lo que protege los datos son las reglas.
+
+La secuencia completa del traspaso, con los permisos temporales, está en `docs/traspaso.md`.
 
 ## Uso habitual
 
@@ -72,7 +74,7 @@ El plan gratis de Firebase no las incluye. Mientras no haya una copia automátic
 
 ```bash
 npm install
-npm run dev      # usa la base configurada en src/config.js
+npm run dev      # usa la base de prueba
 npm run falso    # compila en /tmp/falso con una base en memoria, sin Firebase
 npm run build
 ```
