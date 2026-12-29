@@ -10,7 +10,7 @@ import ESC from './escudo.png?inline'
 import { PRUEBA } from './config.js'
 import * as M from './modelo.js'
 import * as L from './laminas.js'
-import { claveFoto, esFoto, esPaginaFoto, paginaFoto, recortador } from './fotos.js'
+import { esFoto, esPaginaFoto, paginaFoto, recortador } from './fotos.js'
 import {
   $,
   $$,
@@ -27,6 +27,10 @@ import {
   cap,
   fC,
   fL,
+  anios,
+  edad,
+  leerFecha,
+  ponerBarras,
   fD,
   pct,
   pt,
@@ -666,10 +670,11 @@ function listaJug() {
       .map((j) => {
         const x = f ? enEq(j, f) : null,
           baja = x ? x.baja : j.eqs.every((y) => y.baja)
-        return `<div class="it"><button class="solo" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x?.num)}</button><div><button class="nom" data-a="ficha" data-v="${j.id}"><b>${esc(nJ(j))}</b></button> ${lesion(j, HOY()) ? '<em class="les">Lesión</em> ' : ''}${baja ? '<span class="tag">Baja</span>' : ''}<br><span class="mut">DNI ${esc(j.dni)}${x?.pos ? ' · ' + esc(x.pos) : ''}${j.todos.length > 1 || !x ? '<br>' + j.todos.map((y) => esc(nE(y))).join(', ') : ''}</span></div><span class="mut" style="flex:1 1 170px">${esc(j.tel) || 'Sin teléfono'}<br><span style="overflow-wrap:anywhere">${esc(j.mail) || 'Sin mail'}</span></span><button data-a="editj" data-v="${j.id}">Editar</button></div>`
+        return `<div class="it"><button class="solo" data-a="ficha" data-v="${j.id}" aria-label="Ficha de ${esc(nJ(j))}">${FOTO(j, '', x?.num)}</button><div><button class="nom" data-a="ficha" data-v="${j.id}"><b>${esc(nJ(j))}</b></button> ${lesion(j, HOY()) ? '<em class="les">Lesión</em> ' : ''}${baja ? '<span class="tag">Baja</span>' : ''}<br><span class="mut">DNI ${esc(j.dni)}${x?.pos ? ' · ' + esc(x.pos) : ''}${j.nac ? ' · ' + anios(j.nac) : ''}${j.todos.length > 1 || !x ? '<br>' + j.todos.map((y) => esc(nE(y))).join(', ') : ''}</span></div><span class="mut" style="flex:1 1 170px">${esc(j.tel) || 'Sin teléfono'}<br><span style="overflow-wrap:anywhere">${esc(j.mail) || 'Sin mail'}</span></span><button data-a="editj" data-v="${j.id}">Editar</button></div>`
       })
       .join('')
 }
+const pista = (nac) => (nac ? 'Tiene ' + anios(nac) + '.' : 'Hace falta para que mande su foto.')
 function dJug(id, e) {
   const j = S.jug.find((x) => x.id == id),
     adm = U.rol == 'adm'
@@ -678,6 +683,7 @@ function dJug(id, e) {
   abrir(`<form data-f="jugador" data-id="${id || ''}"><h2>${j ? 'Editar jugador' : 'Agregar jugador'}</h2>${adm ? `<label>Equipo<select id="j-e" ${j ? 'data-cambia="' + id + '"' : ''}>${(j ? j.eqs.map((y) => eq(y.e)) : S.equipos).map((y) => `<option value="${y.id}" ${y.id == e ? 'selected' : ''}>${esc(nE(y.id))}</option>`).join('')}</select></label>` : `<p class="mut">${esc(nE(e))}</p><input type="hidden" id="j-e" value="${e}">`}
   <label>DNI<input id="j-dni" inputmode="numeric" required maxlength="11" value="${esc(j?.dni || '')}"></label><p id="dup" class="nota" hidden></p>
   <div class="g2"><label>Nombre<input id="j-n" required maxlength="40" value="${esc(j?.n || '')}"></label><label>Apellido<input id="j-a" required maxlength="40" value="${esc(j?.a || '')}"></label>
+  <label>Fecha de nacimiento<input id="j-nac" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="off" value="${fL(j?.nac)}"><small class="mut" id="j-edad">${pista(j?.nac)}</small></label>
   <label>Camiseta (opcional)<input id="j-num" inputmode="numeric" maxlength="2" value="${esc(x.num || '')}"></label><label>Puesto (opcional)<select id="j-pos"><option value="">Sin definir</option>${PUESTOS.map((p) => `<option ${x.pos == p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
   <label>Teléfono (opcional)<input id="j-tel" type="tel" maxlength="30" value="${esc(j?.tel || '')}"></label><label>Mail (opcional)<input id="j-mail" type="email" maxlength="80" value="${esc(j?.mail || '')}"></label></div><div class="g2"><label>Madre, padre o tutor (opcional)<input id="j-tut" maxlength="60" value="${esc(j?.tut || '')}"></label><label>Entrena desde<input id="j-alta" type="date" required value="${x.alta || HOY()}"></label></div>
   ${j && x.baja ? `<p class="nota">Dado de baja el ${fL(x.baja)}.</p>` : ''}${PIE('Guardar', j ? `<button type="button" class="dan" data-a="baja" data-v="${id}">${x.baja ? 'Reincorporar' : 'Dar de baja'}</button>` : '<button value="otro">Guardar y cargar otro</button>')}</form>`)
@@ -740,7 +746,7 @@ function pintarFicha() {
     <div class="fcab"><span class="foto xl">${grande ? `<img src="${grande}" alt="Foto de ${esc(nJ(j))}">` : `<span aria-hidden="true">${esc(iniciales(j))}</span>`}</span>
     <div><h2>${esc(j.n + ' ' + j.a)}</h2>${le ? `<p><em class="les">Lesión</em> ${periodo(le).toLowerCase()}</p>` : ''}${j.eqs.map((x) => `<p>${esc(nE(x.e))}${x.num ? ' · N.º ' + esc(x.num) : ''}${x.pos ? ' · ' + esc(x.pos) : ''}${x.baja ? ' · <span class="tag">Baja</span>' : ''}</p>`).join('')}</div></div>
     <div class="row"><button data-a="editj" data-v="${j.id}">Editar datos</button><button data-a="cambiarfoto">${grande ? 'Cambiar foto' : 'Agregar foto'}</button></div>
-    <dl class="datos"><div><dt>DNI</dt><dd>${esc(j.dni)}</dd></div><div><dt>Teléfono</dt><dd>${j.tel ? (w ? `<a href="${w}" target="_blank" rel="noopener">${esc(j.tel)}</a>` : esc(j.tel)) : 'Sin cargar'}</dd></div><div><dt>Mail</dt><dd>${j.mail ? `<a href="mailto:${esc(j.mail)}">${esc(j.mail)}</a>` : 'Sin cargar'}</dd></div>${j.tut ? `<div><dt>Madre, padre o tutor</dt><dd>${esc(j.tut)}</dd></div>` : ''}<div><dt>Entrena desde</dt><dd>${fL(j.eqs.map((x) => x.alta).sort()[0])}</dd></div></dl>
+    <dl class="datos"><div><dt>DNI</dt><dd>${esc(j.dni)}</dd></div><div><dt>Nacimiento</dt><dd>${j.nac ? fL(j.nac) + ' · ' + anios(j.nac) : 'Sin cargar'}</dd></div><div><dt>Teléfono</dt><dd>${j.tel ? (w ? `<a href="${w}" target="_blank" rel="noopener">${esc(j.tel)}</a>` : esc(j.tel)) : 'Sin cargar'}</dd></div><div><dt>Mail</dt><dd>${j.mail ? `<a href="mailto:${esc(j.mail)}">${esc(j.mail)}</a>` : 'Sin cargar'}</dd></div>${j.tut ? `<div><dt>Madre, padre o tutor</dt><dd>${esc(j.tut)}</dd></div>` : ''}<div><dt>Entrena desde</dt><dd>${fL(j.eqs.map((x) => x.alta).sort()[0])}</dd></div></dl>
     <section class="st2"><div class="row"><h3 class="nob">Asistencia</h3><span class="sp"></span><div class="seg" role="group" aria-label="Período">${[
       [30, '30 días'],
       ['temp', 'Temporada'],
@@ -799,15 +805,16 @@ let recorte = null
 const linkFotos = () => location.origin + '/foto'
 function dLinkFotos() {
   const con = S.jug.filter((j) => j.mini).length,
-    adm = U.u.adm
-  abrir(`<div class="c" id="lf"><h2>Pedir fotos</h2><p>Mandales este link. Cada uno pone su DNI, nombre y apellido, sube la foto y vos la aprobás.</p>
+    adm = U.u.adm,
+    faltan = S.jug.filter((j) => !j.nac && j.eqs.some((x) => !x.baja)).sort((a, b) => nJ(a).localeCompare(nJ(b)))
+  abrir(`<div class="c" id="lf"><h2>Pedir fotos</h2><p>Mandales este link. Cada uno pone su DNI y fecha de nacimiento, sube la foto y vos la aprobás.</p>
   <p class="nota" style="overflow-wrap:anywhere"><b>${esc(linkFotos())}</b></p>
-  <p>La carga está <b>${S.fotosAbierto ? 'abierta' : 'cerrada'}</b>. ${con} de ${S.jug.length} jugadores ya tienen foto.${adm || S.fotosAbierto ? '' : ' La abre un admin.'}</p><p class="dan" id="err" role="alert"></p>
+  <p>La carga está <b>${S.fotosAbierto ? 'abierta' : 'cerrada'}</b>. ${con} de ${S.jug.length} jugadores ya tienen foto.${adm || S.fotosAbierto ? '' : ' La abre un admin.'}</p>${faltan.length ? `<details class="nota w"><summary><b>${faltan.length == 1 ? 'A 1 jugador le falta' : `A ${faltan.length} jugadores les falta`} la fecha de nacimiento</b> y no va${faltan.length == 1 ? '' : 'n'} a poder entrar.</summary><p>${faltan.map((j) => `<button class="nom" data-a="editj" data-v="${j.id}">${esc(nJ(j))}</button>`).join(' · ')}</p></details>` : ''}<p class="dan" id="err" role="alert"></p>
   <div class="row">${S.fotosAbierto ? `<button class="pri" data-a="copiarlink">Copiar mensaje</button>${navigator.share ? '<button data-a="mandarlink">Compartir</button>' : ''}` : ''}${adm ? `<button class="${S.fotosAbierto ? '' : 'pri'}" data-a="abrirfotos" data-v="${S.fotosAbierto ? '' : 'si'}">${S.fotosAbierto ? 'Cerrar la carga' : 'Abrir la carga'}</button>` : ''}<button class="lnk" data-a="cerrar">Cerrar</button></div>
   <p class="mut">Cerrala cuando estén todas. El link no muestra datos de nadie.</p></div>`)
 }
 const mensajeFotos = () =>
-  `¡Hola! Para tomar lista más fácil necesitamos tu foto. Entrá acá, poné tu DNI, nombre y apellido, y subila: ${linkFotos()}\nSi el jugador es menor de 18, la tiene que mandar su madre, padre o tutor.`
+  `¡Hola! Para tomar lista más fácil necesitamos tu foto. Entrá acá, poné tu DNI y tu fecha de nacimiento, y subila: ${linkFotos()}\nSi el jugador es menor de 18, la tiene que mandar su madre, padre o tutor.`
 // El admin ve las de todo el club; el entrenador, las de sus equipos.
 const porRevisar = () => {
   const mios = new Set(misEq().map((e) => e.id))
@@ -1158,6 +1165,8 @@ function reporte() {
         'DNI',
         'Apellido',
         'Nombre',
+        'Nacimiento',
+        'Edad',
         'Equipos',
         'Alta',
         'Baja',
@@ -1173,6 +1182,8 @@ function reporte() {
           j.dni,
           j.a,
           j.n,
+          fL(j.nac),
+          edad(j.nac) ?? '',
           x.map((y) => nE(y.e)).join(' / '),
           fL(x.map((y) => y.alta).sort()[0]),
           x.every((y) => y.baja)
@@ -1240,6 +1251,7 @@ function reporte() {
       'Apellido',
       'Nombre',
       'DNI',
+      'Edad',
       'Equipos',
       ...A.flatMap((c) => [
         'Presentes ' + ACT[c].toLowerCase(),
@@ -1254,6 +1266,7 @@ function reporte() {
         j.a,
         j.n,
         j.dni,
+        edad(j.nac) ?? '',
         E(j)
           .map((y) => nE(y.e))
           .join(' / '),
@@ -1903,18 +1916,20 @@ const F_ = {
       v = (k) => $('#j-' + k).value.trim(),
       dni = v('dni').replace(/\D/g, '')
     if (dni.length < 7 || dni.length > 9) return err('Revisá el DNI: tiene que tener entre 7 y 9 números.')
+    const nac = leerFecha(v('nac')) || ''
+    if (v('nac') && !nac) return err('Revisá la fecha de nacimiento. Va con día, mes y año: 25/03/2010.')
     return conBoton(btn, async () => {
       if (!navigator.onLine) throw { mensaje: 'Para cargar o editar jugadores hace falta conexión.' }
       const j = id && S.jug.find((x) => x.id == id),
         r = await M.guardarJugador(
           id,
           e,
-          { dni, n: v('n'), a: v('a'), mail: v('mail'), tel: v('tel'), tut: v('tut') },
+          { dni, n: v('n'), a: v('a'), nac, mail: v('mail'), tel: v('tel'), tut: v('tut') },
           { num: v('num'), pos: v('pos'), alta: v('alta'), baja: (j && enEq(j, e)?.baja) || '' },
         )
       toast(
         r.sumado
-          ? `${nJ(r.sumado)} ya estaba en el club: se sumó a ${nE(e)}.`
+          ? `${nJ(r.sumado)} ya estaba en el club: se sumó a ${nE(e)}.${r.sumado.nac ? '' : ' Falta su fecha de nacimiento.'}`
           : `${v('a')}, ${v('n')} guardado en ${nE(e)}.`,
       )
       if (btn?.value == 'otro') {
@@ -1984,6 +1999,10 @@ document.addEventListener('input', (e) => {
   if (t.id == 'f-q') {
     U.fil.q = t.value
     dibujar()
+  }
+  if (t.id == 'j-nac') {
+    ponerBarras(e)
+    $('#j-edad').textContent = pista(leerFecha(t.value))
   }
   if (t.id == 'j-dni') {
     clearTimeout(tD)

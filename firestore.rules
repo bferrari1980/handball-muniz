@@ -41,7 +41,7 @@ service cloud.firestore {
       allow get: if true;
       allow create, update: if admin();
     }
-    // Solo confirma si DNI, apellido y nombre coinciden con alguien. No se puede listar.
+    // Solo confirma si DNI y fecha de nacimiento coinciden con alguien. No se puede listar.
     match /fotolink/{clave} {
       allow get: if true;
       allow create, update: if admin() || (activo() && vaASerMio(request.resource.data.j));
@@ -113,7 +113,7 @@ service cloud.firestore {
         // Un jugador en dos equipos: los datos personales se actualizan en los dos.
         allow update: if admin() || entrena(e)
           || (activo() && resource.data.eqs.hasAny(yo().eqs)
-            && cambia().hasOnly(['dni', 'n', 'a', 'mail', 'tel', 'tut', 'eqs', 'mini', 'les', 'fl']))
+            && cambia().hasOnly(['dni', 'n', 'a', 'nac', 'mail', 'tel', 'tut', 'eqs', 'mini', 'les', 'fl']))
           || (activo() && request.resource.data.eqs.hasAny(yo().eqs)
             && request.resource.data.eqs.hasAll(resource.data.eqs)
             && cambia().hasOnly(['eqs']));

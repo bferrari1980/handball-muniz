@@ -1,6 +1,6 @@
 // Fotos: recorte en el dispositivo y página pública /foto para que cada jugador mande la suya.
 import * as db from './datos.js'
-import { $, esc, norm, HOY } from './util.js'
+import { $, HOY, edad, leerFecha, ponerBarras } from './util.js'
 
 const LADO = 360
 const MINI = 96
@@ -8,14 +8,11 @@ const MINI = 96
 // Solo se muestran imágenes JPEG incrustadas: nunca una dirección externa.
 export const esFoto = (x) => typeof x === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x)
 
-const primera = (t) =>
-  norm(t)
-    .replace(/[^a-z ]/g, ' ')
-    .trim()
-    .split(/\s+/)[0] || ''
-// Clave del link: resume DNI + primer apellido + primer nombre. No permite recuperar los datos.
-export async function claveFoto(dni, apellido, nombre) {
-  const t = `${String(dni).replace(/\D/g, '')}|${primera(apellido)}|${primera(nombre)}`
+// Clave del link: resume DNI + fecha de nacimiento, sin guardarlos a la vista.
+// Sin fecha cargada no hay clave: ese jugador no puede mandar la foto.
+export async function claveFoto(dni, nac) {
+  if (!nac) return ''
+  const t = `${String(dni).replace(/\D/g, '')}|${nac}`
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -107,21 +104,27 @@ export function paginaFoto(cabecera) {
   let clave = ''
 
   const paso1 = () => {
-    marco(`<form id="p1" class="puerta"><h2>Mandá tu foto</h2><p class="mut">Es para que tu entrenador te reconozca al tomar lista.</p>
+    marco(`<form id="p1" class="puerta"><h2>Mandá tu foto</h2><p class="mut">Es para que tu entrenador te reconozca al tomar lista. Poné los datos del jugador.</p>
       <label>DNI<input id="p-d" inputmode="numeric" required maxlength="11" autocomplete="off"></label>
-      <div class="g2"><label>Nombre<input id="p-n" required maxlength="40" autocomplete="given-name"></label><label>Apellido<input id="p-a" required maxlength="40" autocomplete="family-name"></label></div>
+      <label>Fecha de nacimiento<input id="p-n" inputmode="numeric" required maxlength="10" placeholder="dd/mm/aaaa" autocomplete="off"></label>
       <p class="dan" id="err" role="alert"></p><button class="pri">Continuar</button></form>`)
+    $('#p-n').oninput = ponerBarras
     $('#p1').onsubmit = async (e) => {
       e.preventDefault()
+      const nac = leerFecha($('#p-n').value)
+      if (!nac) return err('Revisá la fecha de nacimiento. Va con día, mes y año: 25/03/2010.')
       const b = $('.pri', e.target)
       b.disabled = true
       try {
         const conf = await db.leer('config/fotos')
         if (!conf?.abierto) return err('La carga de fotos está cerrada. Consultá con tu entrenador.')
-        clave = await claveFoto($('#p-d').value, $('#p-a').value, $('#p-n').value)
+        clave = await claveFoto($('#p-d').value, nac)
         link = await db.leer('fotolink/' + clave)
-        if (!link) return err('Los datos no coinciden. Revisalos, o pedile a tu entrenador que se fije cómo te cargó.')
-        paso2()
+        if (!link)
+          return err(
+            'Los datos no coinciden. Revisalos, o pedile a tu entrenador que se fije si tenés bien cargados el DNI y la fecha de nacimiento.',
+          )
+        paso2(edad(nac) < 18)
       } catch (x) {
         console.warn(x)
         err('No se pudo verificar. Revisá la conexión y probá de nuevo.')
@@ -131,11 +134,11 @@ export function paginaFoto(cabecera) {
     }
   }
 
-  const paso2 = () => {
+  const paso2 = (menor) => {
     marco(`<form id="p2" class="puerta"><h2>Elegí la foto</h2><p class="mut">De frente, con buena luz y sin lentes de sol.</p>
       <label class="subir">Sacar o elegir foto<input id="p-f" type="file" accept="image/*"></label><div id="p-r" class="rec"></div>
-      <label class="ck"><input type="checkbox" id="p-ok" required><span>Autorizo al club a usar esta foto solo para identificar al jugador al tomar lista. Soy el jugador y tengo 18 años o más, o soy su madre, padre o tutor.</span></label>
-      <label>Nombre y apellido de quien autoriza<input id="p-q" required maxlength="80" autocomplete="name"></label>
+      <label class="ck"><input type="checkbox" id="p-ok" required><span>${menor ? 'Soy la madre, el padre o el tutor del jugador, y autorizo al club a usar esta foto solo para identificarlo al tomar lista.' : 'Soy el jugador y autorizo al club a usar esta foto solo para identificarme al tomar lista.'}</span></label>
+      <label>${menor ? 'Nombre y apellido de la madre, padre o tutor' : 'Tu nombre y apellido'}<input id="p-q" required maxlength="80" autocomplete="name"></label>
       <p class="dan" id="err" role="alert"></p><button class="pri" disabled>Enviar foto</button></form>`)
     $('#p-f').onchange = async (e) => {
       if (!e.target.files[0]) return

@@ -135,6 +135,11 @@ export async function cargarEjemplo(clave, contar) {
     }),
   )
 
+  // Edades creíbles para cada categoría.
+  const nacer = (cat, k) => {
+    const [min, tramo] = { Juveniles: [15, 3], Juniors: [18, 3] }[cat] || [21, 14]
+    return mas(`${hoy.slice(0, 4) - min - (k % tramo)}-01-01`, (k * 53) % 360)
+  }
   const jug = []
   const usados = new Set()
   for (const e of equipos) {
@@ -154,6 +159,7 @@ export async function cargarEjemplo(clave, contar) {
           dni: String(99100000 + k * 137),
           n,
           a,
+          nac: nacer(e.cat, k),
           mail: r() < 0.7 ? norm(n + '.' + a) + '@example.com' : '',
           tel: r() < 0.75 ? '11 5555-0' + (100 + k) : '',
           tut: e.cat === 'Juveniles' ? 'Familia ' + a : '',
@@ -197,7 +203,7 @@ export async function cargarEjemplo(clave, contar) {
   for (const j of jug) {
     const eqs = Object.keys(j.en)
     j.mini = r() < 0.75 ? retrato(r) : ''
-    const fl = await claveFoto(j.ficha.dni, j.ficha.a, j.ficha.n)
+    const fl = await claveFoto(j.ficha.dni, j.ficha.nac)
     ops.push(['set', 'fotolink/' + fl, { j: j.id, eqs }])
     ops.push(['set', 'jugadores/' + j.id, { ...j.ficha, eqs }], ['set', 'dnis/' + j.ficha.dni, { j: j.id }])
     eqs.forEach((e) =>

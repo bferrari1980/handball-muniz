@@ -41,6 +41,25 @@ export const MES = [
 export const cap = (s) => s[0].toUpperCase() + s.slice(1)
 export const fC = (s) => (s ? s.slice(8) + '/' + s.slice(5, 7) : '')
 export const fL = (s) => (s ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '')
+// Edad cumplida a hoy (o a la fecha que se pida).
+export const edad = (nac, a = HOY()) =>
+  nac ? a.slice(0, 4) - nac.slice(0, 4) - (a.slice(5) < nac.slice(5) ? 1 : 0) : null
+export const anios = (nac) => (nac ? edad(nac) + (edad(nac) === 1 ? ' año' : ' años') : '')
+// Fecha de nacimiento escrita a mano: "12/05/2010", "1/5/2010" o "12052010".
+export function leerFecha(t) {
+  const m = String(t)
+    .trim()
+    .match(/^(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4})$|^(\d{2})(\d{2})(\d{4})$/)
+  if (!m) return null
+  const f = `${m[3] || m[6]}-${p2(m[2] || m[5])}-${p2(m[1] || m[4])}`
+  return iso(D(f)) === f && edad(f) >= 2 && edad(f) < 100 ? f : null
+}
+// Pone las barras mientras se escribe.
+export function ponerBarras(e) {
+  const t = e.target
+  if (/^\d{8}$/.test(t.value)) t.value = t.value.replace(/(\d{2})(\d{2})/, '$1/$2/')
+  else if (!e.inputType?.startsWith('delete') && /^\d{2}(\/\d{2})?$/.test(t.value)) t.value += '/'
+}
 export const fD = (s) => cap(DIA[D(s).getDay()]) + ' ' + fC(s)
 export const pct = (a, b) => (b ? Math.round((a / b) * 100) : null)
 export const pt = (v) => (v == null ? '–' : v + '%')

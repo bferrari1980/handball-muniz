@@ -3,7 +3,7 @@
 // Base de datos:
 //   config/instalacion                     existe desde que se creó el primer admin
 //   usuarios/{uid}                         n, a, mail, adm, act, eqs[], cambiar
-//   jugadores/{j}                          ficha única: dni, n, a, mail, tel, tut, eqs[]
+//   jugadores/{j}                          ficha única: dni, n, a, nac, mail, tel, tut, eqs[]
 //   jugadores/{j}/lesiones/{l}             desde, hasta, obs, by, at (dato de salud: acceso restringido)
 //   dnis/{dni}                             j (evita repetidos)
 //   fotos/{j}                              foto aprobada, quien autorizó, by, el
@@ -220,6 +220,7 @@ function armar() {
           dni: p.dni,
           n: p.n,
           a: p.a,
+          nac: p.nac || '',
           mail: p.mail,
           tel: p.tel,
           tut: p.tut,
@@ -333,7 +334,7 @@ export async function buscarDni(dni) {
   return x && (await db.leer('jugadores/' + x.j))
 }
 
-// ficha: dni, n, a, mail, tel, tut. enEquipo: num, pos, alta, baja.
+// ficha: dni, n, a, nac, mail, tel, tut. enEquipo: num, pos, alta, baja.
 export async function guardarJugador(id, e, ficha, enEquipo) {
   const ops = []
   const otro = await buscarDni(ficha.dni)
@@ -347,8 +348,8 @@ export async function guardarJugador(id, e, ficha, enEquipo) {
       ['set', `equipos/${e}/plantel/${j}`, { ...datos, ...enEquipo, eqs: todos }],
     )
     eqs.forEach((x) => ops.push(['campos', `equipos/${x}/plantel/${j}`, { eqs: todos }]))
-    const fl = await claveFoto(datos.dni, datos.a, datos.n)
-    ops.push(['set', 'fotolink/' + fl, { j, eqs: todos }])
+    const fl = await claveFoto(datos.dni, datos.nac)
+    if (fl) ops.push(['set', 'fotolink/' + fl, { j, eqs: todos }])
     await escribir(ops)
     // Recién ahora hay permiso para leer sus lesiones y su foto.
     const { lesiones, foto } = await detalle(j)
@@ -362,11 +363,11 @@ export async function guardarJugador(id, e, ficha, enEquipo) {
     return { sumado: otro }
   }
   if (id && otro && otro.id !== id) throw { mensaje: `Ese DNI ya es de ${otro.a}, ${otro.n}.` }
-  const fl = await claveFoto(ficha.dni, ficha.a, ficha.n)
+  const fl = await claveFoto(ficha.dni, ficha.nac)
   if (!id) {
     const j = db.nuevoId()
+    if (fl) ops.push(['set', 'fotolink/' + fl, { j, eqs: [e] }])
     ops.push(
-      ['set', 'fotolink/' + fl, { j, eqs: [e] }],
       ['set', 'jugadores/' + j, { ...ficha, eqs: [e] }],
       ['set', 'dnis/' + ficha.dni, { j }],
       ['set', `equipos/${e}/plantel/${j}`, { ...ficha, ...enEquipo, eqs: [e], fl }],
@@ -376,7 +377,7 @@ export async function guardarJugador(id, e, ficha, enEquipo) {
     ops.push(['campos', 'jugadores/' + id, ficha])
     if (viejo.dni !== ficha.dni) ops.push(['borrar', 'dnis/' + viejo.dni], ['set', 'dnis/' + ficha.dni, { j: id }])
     if (viejo.fl && viejo.fl !== fl) ops.push(['borrar', 'fotolink/' + viejo.fl])
-    ops.push(['set', 'fotolink/' + fl, { j: id, eqs: viejo.todos }])
+    if (fl) ops.push(['set', 'fotolink/' + fl, { j: id, eqs: viejo.todos }])
     viejo.todos.forEach((x) =>
       ops.push(['campos', `equipos/${x}/plantel/${id}`, { ...ficha, fl, ...(x === e ? enEquipo : {}) }]),
     )
@@ -417,10 +418,11 @@ export const abrirFotos = (abierto) => escribir([['set', 'config/fotos', { abier
 export async function prepararLinks() {
   const ops = []
   for (const j of S.jug) {
-    const fl = await claveFoto(j.dni, j.a, j.n)
-    if (j.fl === fl) continue
+    const fl = await claveFoto(j.dni, j.nac)
+    if ((j.fl || '') === fl) continue
     if (j.fl) ops.push(['borrar', 'fotolink/' + j.fl])
-    ops.push(['set', 'fotolink/' + fl, { j: j.id, eqs: j.todos }], ...enTodos(j, { fl }))
+    if (fl) ops.push(['set', 'fotolink/' + fl, { j: j.id, eqs: j.todos }])
+    ops.push(...enTodos(j, { fl }))
   }
   // De a pocos: los permisos de cada escritura tienen un tope de consultas por lote.
   for (let i = 0; i < ops.length; i += 12) await escribir(ops.slice(i, i + 12))
