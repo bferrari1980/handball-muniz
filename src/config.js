@@ -11,8 +11,15 @@ const ENSAYO = {
   appId: '1:253779490539:web:f699169d39e89ee432f0ae',
 }
 
-// Base del club, con datos reales. Pegar acá su firebaseConfig: { apiKey: '…', … }
-const CLUB = null
+// Base del club, con datos reales.
+const CLUB = {
+  apiKey: 'AIzaSyBH_zdAA52Qj_mLtGpAcgwf7OEz1TmC-PE',
+  authDomain: 'handball-muniz.firebaseapp.com',
+  projectId: 'handball-muniz',
+  storageBucket: 'handball-muniz.firebasestorage.app',
+  messagingSenderId: '989090896760',
+  appId: '1:989090896760:web:0ac96b8a96087a9c8b468d',
+}
 
 // PRUEBA muestra el aviso de base de prueba y permite cargar datos de ejemplo.
 // El link definitivo nunca usa la base de prueba: sin la del club, no se conecta a ninguna.
